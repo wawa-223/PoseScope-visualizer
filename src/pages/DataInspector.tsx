@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Braces, ChevronDown, ChevronLeft, ChevronRight, FileArchive, FileCode2, FileDigit, Folder, FolderOpen, Upload } from 'lucide-react'
+import { Braces, ChevronDown, ChevronLeft, ChevronRight, FileArchive, FileCode2, FileDigit, Folder, FolderOpen, Info, Upload } from 'lucide-react'
 import { PageHeading, PanelHeading, Select, SequenceSelect } from '../components/UI'
 import { demoFiles, fileLimit, inspectFile, readNPY, type InspectableFile, type NumericArray, type Preview } from '../data/arrayFiles'
-import { formatCount, type Sequence } from '../data/dataset'
+import { formatCount, formatTime, frameAt } from '../data/dataset'
+import { useAnalysisSession } from '../context/AnalysisSession'
 
 const icons = { json: FileCode2, npy: FileDigit, npz: FileArchive }
 const extensionOf = (name: string) => name.split('.').at(-1)?.toLowerCase()
@@ -42,8 +43,53 @@ function JsonPreview({ value }: { value: unknown }) {
   </>
 }
 
-function ArrayPreview({ array }: { array: NumericArray }) {
+function summarizeArray(array: NumericArray) {
+  const sampled = Math.min(array.length, 50000)
+  let minimum = Infinity
+  let maximum = -Infinity
+  let sum = 0
+  let valid = 0
+  let missing = 0
+  for (let index = 0; index < sampled; index++) {
+    const value = Number(array.get(Math.floor(index * array.length / Math.max(1, sampled))))
+    if (!Number.isFinite(value)) { missing++; continue }
+    minimum = Math.min(minimum, value)
+    maximum = Math.max(maximum, value)
+    sum += value
+    valid++
+  }
+  const format = (value: number) => Number.isFinite(value) ? Number(value.toPrecision(6)).toLocaleString('en-US') : '—'
+  return {
+    minimum: format(minimum), maximum: format(maximum), mean: format(valid ? sum / valid : NaN),
+    missing: formatCount(missing), sampled, partial: sampled < array.length,
+  }
+}
+
+function TrajectoryPreview({ array }: { array: NumericArray }) {
+  if (array.shape.length !== 2 || array.shape[1] !== 3 || array.shape[0] < 2) return null
+  const rows = array.shape[0]
+  const sampleCount = Math.min(rows, 180)
+  const values = Array.from({ length: 3 }, (_, column) => Array.from({ length: sampleCount }, (_, index) =>
+    Number(array.get(Math.floor(index * (rows - 1) / Math.max(1, sampleCount - 1)) * 3 + column))))
+  const finite = values.flat().filter(Number.isFinite)
+  const minimum = Math.min(...finite)
+  const maximum = Math.max(...finite)
+  const range = maximum - minimum || 1
+  const colors = ['#4c8dff', '#22c9d3', '#a482f5']
+  return <div className="array-chart-wrap">
+    <div className="array-label">Trajectory Preview <small>XYZ over {formatCount(rows)} frames</small></div>
+    <svg className="array-chart" viewBox="0 0 720 150" role="img" aria-label="XYZ trajectory preview">
+      {[0, 1, 2, 3].map(line => <line key={line} x1="0" x2="720" y1={12 + line * 40} y2={12 + line * 40} />)}
+      {values.map((series, column) => <polyline key={column} fill="none" stroke={colors[column]} strokeWidth="2" vectorEffect="non-scaling-stroke"
+        points={series.map((value, index) => `${index / Math.max(1, sampleCount - 1) * 720},${138 - (value - minimum) / range * 124}`).join(' ')} />)}
+    </svg>
+    <div className="array-chart-legend"><span><i style={{ background: colors[0] }} />X</span><span><i style={{ background: colors[1] }} />Y</span><span><i style={{ background: colors[2] }} />Z</span></div>
+  </div>
+}
+
+function ArrayPreview({ array, info }: { array: NumericArray; info?: InspectableFile }) {
   const [page, setPage] = useState(0)
+  const summary = useMemo(() => summarizeArray(array), [array])
   const shownColumns = Math.min(8, array.shape.at(-1) ?? 1)
   const columns = array.shape.at(-1) ?? 1
   const rowCount = columns ? array.length / columns : 0
@@ -58,6 +104,14 @@ function ArrayPreview({ array }: { array: NumericArray }) {
       <div><dt>Memory order</dt><dd>{array.order}</dd></div>
       <div><dt>Elements</dt><dd>{formatCount(array.length)}</dd></div>
     </dl>
+    {info?.shapeMeaning && <div className="shape-explanation"><Info size={16} /><span><strong>Dimension meaning</strong>{info.shapeMeaning}</span>
+      {info.units && <span><strong>Units</strong>{info.units}</span>}</div>}
+    <dl className="array-statistics">
+      <div><dt>Minimum</dt><dd>{summary.minimum}</dd></div><div><dt>Maximum</dt><dd>{summary.maximum}</dd></div>
+      <div><dt>Mean</dt><dd>{summary.mean}</dd></div><div><dt>Missing / invalid</dt><dd>{summary.missing}</dd></div>
+    </dl>
+    {summary.partial && <p className="stats-note">Statistics use an evenly spaced sample of {formatCount(summary.sampled)} values.</p>}
+    <TrajectoryPreview array={array} />
     <div className="array-label">Array Values{columns > shownColumns && <small>First {shownColumns} columns shown</small>}</div>
     <div className="table-scroll array-table"><table>
       <thead><tr><th scope="col">Flat row</th>{Array.from({ length: shownColumns }, (_, i) => <th scope="col" key={i}>[{i}]</th>)}</tr></thead>
@@ -71,7 +125,7 @@ function ArrayPreview({ array }: { array: NumericArray }) {
   </>
 }
 
-function ArchivePreview({ files }: { files: Record<string, Uint8Array> }) {
+function ArchivePreview({ files, info }: { files: Record<string, Uint8Array>; info?: InspectableFile }) {
   const names = Object.keys(files)
   const [member, setMember] = useState(names[0])
   const data = useMemo(() => {
@@ -81,7 +135,7 @@ function ArchivePreview({ files }: { files: Record<string, Uint8Array> }) {
   return <>
     <div className="preview-toolbar"><span>{names.length} arrays</span>
       <Select label="Archive member" value={member} onChange={setMember}>{names.map(name => <option key={name}>{name}</option>)}</Select></div>
-    {data.array ? <ArrayPreview key={member} array={data.array} /> : <p className="media-error" role="alert">{data.error}</p>}
+    {data.array ? <ArrayPreview key={member} array={data.array} info={info} /> : <p className="media-error" role="alert">{data.error}</p>}
   </>
 }
 
@@ -97,15 +151,18 @@ function FilePreview({ file }: { file: InspectableFile }) {
   const data = state.data
   return <section className="panel file-preview">
     <PanelHeading title={file.name} detail="File structure and value preview" action={<span className="quiet-chip">{file.source === 'demo' ? 'SYNTHETIC' : 'LOCAL FILE'}</span>} />
+    {file.description && <div className="file-explainer"><Info size={17} /><div><strong>What this file contains</strong><p>{file.description}</p></div></div>}
     {state.error && <p className="media-error" role="alert">{state.error}</p>}
     {!data && !state.error && <p className="loading" role="status">Reading file…</p>}
     {data?.kind === 'json' && <JsonPreview value={data.value} />}
-    {data?.kind === 'npy' && <ArrayPreview array={data.array} />}
-    {data?.kind === 'npz' && <ArchivePreview files={data.files} />}
+    {data?.kind === 'npy' && <ArrayPreview array={data.array} info={file} />}
+    {data?.kind === 'npz' && <ArchivePreview files={data.files} info={file} />}
   </section>
 }
 
-export default function DataInspector({ sequence, onSequenceChange }: { sequence: Sequence; onSequenceChange: (id: string) => void }) {
+export default function DataInspector() {
+  const session = useAnalysisSession()
+  const { sequence } = session
   const demo = useMemo(() => demoFiles(sequence), [sequence])
   const [locals, setLocals] = useState<InspectableFile[]>([])
   const [file, setFile] = useState(demo[0])
@@ -113,6 +170,11 @@ export default function DataInspector({ sequence, onSequenceChange }: { sequence
   const [localOpen, setLocalOpen] = useState(true)
   const [notice, setNotice] = useState('')
   const [uploadVersion, setUploadVersion] = useState(0)
+  useEffect(() => setFile(demo[0]), [demo])
+  const selectSequence = (id: string) => {
+    session.selectSequence(id)
+    window.location.hash = 'inspector/' + id
+  }
   function addFiles(selected: FileList | null) {
     const files = Array.from(selected ?? [])
     const added: InspectableFile[] = []
@@ -131,12 +193,17 @@ export default function DataInspector({ sequence, onSequenceChange }: { sequence
   }
   return <>
     <PageHeading title="Data Inspector" description="Explore synthetic annotations and preview NumPy or JSON files from your device."
-      action={<SequenceSelect value={sequence.id} onChange={onSequenceChange} />} />
+      action={<SequenceSelect value={session.baseSequenceId} onChange={selectSequence} />} />
+    <div className="session-status" role="status"><span className="status-label">Synchronized sample</span>
+      <strong className="mono">Frame {formatCount(frameAt(sequence, session.seconds))}</strong>
+      <span className="mono">{formatTime(session.seconds)} / {formatTime(sequence.duration)}</span>
+      <span>{sequence.source === 'local-video' ? 'Local video timing · procedural arrays' : 'Synthetic demo timing and arrays'}</span>
+    </div>
     <div className="inspector-layout">
       <aside className="panel file-tree">
         <PanelHeading title="File Explorer" detail={sequence.id} />
         <div className="tree-folders">
-          <button className="tree-folder" onClick={() => setDemoOpen(!demoOpen)} aria-expanded={demoOpen}><ChevronDown size={15} />{demoOpen ? <FolderOpen size={17} /> : <Folder size={17} />}<span>synthetic_demo</span></button>
+          <button className="tree-folder" onClick={() => setDemoOpen(!demoOpen)} aria-expanded={demoOpen}><ChevronDown size={15} />{demoOpen ? <FolderOpen size={17} /> : <Folder size={17} />}<span>procedural_annotations</span></button>
           {demoOpen && <div className="tree-children">{demo.map(item => <FileButton key={item.name} file={item} active={item === file} onClick={() => setFile(item)} />)}</div>}
           {locals.length > 0 && <>
             <button className="tree-folder" onClick={() => setLocalOpen(!localOpen)} aria-expanded={localOpen}><ChevronDown size={15} />{localOpen ? <FolderOpen size={17} /> : <Folder size={17} />}<span>local_files</span></button>

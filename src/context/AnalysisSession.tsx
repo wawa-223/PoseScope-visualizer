@@ -1,0 +1,128 @@
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { sequences, type Sequence } from '../data/dataset'
+
+interface LocalVideoMetadata {
+  duration: number
+  width: number
+  height: number
+}
+
+interface AnalysisSessionValue {
+  sequence: Sequence
+  baseSequenceId: string
+  seconds: number
+  playing: boolean
+  selectSequence: (id: string) => void
+  setSeconds: (seconds: number) => void
+  setPlaying: (playing: boolean) => void
+  openLocalVideo: (file: File) => Promise<void>
+  clearLocalVideo: () => void
+  setFps: (fps: number) => void
+}
+
+const AnalysisSessionContext = createContext<AnalysisSessionValue | null>(null)
+
+function readVideoMetadata(url: string) {
+  return new Promise<LocalVideoMetadata>((resolve, reject) => {
+    const video = document.createElement('video')
+    const cleanup = () => {
+      video.onloadedmetadata = null
+      video.onerror = null
+      video.removeAttribute('src')
+      video.load()
+    }
+    video.preload = 'metadata'
+    video.onloadedmetadata = () => {
+      const metadata = { duration: video.duration, width: video.videoWidth, height: video.videoHeight }
+      cleanup()
+      if (!Number.isFinite(metadata.duration) || metadata.duration <= 0 || !metadata.width || !metadata.height) {
+        reject(new Error('无法读取有效的视频时长或分辨率。'))
+        return
+      }
+      resolve(metadata)
+    }
+    video.onerror = () => {
+      cleanup()
+      reject(new Error('浏览器无法解码这个视频。请尝试 H.264 编码的 MP4 或 WebM。'))
+    }
+    video.src = url
+  })
+}
+
+export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
+  const [sequence, setSequence] = useState(sequences[0])
+  const [baseSequenceId, setBaseSequenceId] = useState(sequences[0].id)
+  const [seconds, setTime] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const localUrl = useRef<string | null>(null)
+
+  const revokeLocalUrl = () => {
+    if (!localUrl.current) return
+    URL.revokeObjectURL(localUrl.current)
+    localUrl.current = null
+  }
+
+  useEffect(() => () => revokeLocalUrl(), [])
+
+  const selectSequence = (id: string) => {
+    const next = sequences.find(item => item.id === id)
+    if (!next) return
+    revokeLocalUrl()
+    setSequence(next)
+    setBaseSequenceId(next.id)
+    setTime(0)
+    setPlaying(false)
+  }
+
+  const setSeconds = (next: number) => setTime(Math.max(0, Math.min(next, sequence.duration)))
+
+  const openLocalVideo = async (file: File) => {
+    if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|m4v)$/i.test(file.name)) {
+      throw new Error('请选择 MP4、WebM、MOV 或 M4V 视频文件。')
+    }
+    const url = URL.createObjectURL(file)
+    try {
+      const metadata = await readVideoMetadata(url)
+      revokeLocalUrl()
+      localUrl.current = url
+      const base = sequences.find(item => item.id === baseSequenceId) ?? sequences[0]
+      const fps = 30
+      setSequence({
+        ...base,
+        id: 'LOCAL-VIDEO',
+        name: file.name.replace(/\.[^.]+$/, ''),
+        duration: metadata.duration,
+        fps,
+        frames: Math.max(1, Math.round(metadata.duration * fps)),
+        width: metadata.width,
+        height: metadata.height,
+        preview: '',
+        video: url,
+        source: 'local-video',
+      })
+      setTime(0)
+      setPlaying(false)
+    } catch (error) {
+      URL.revokeObjectURL(url)
+      throw error
+    }
+  }
+
+  const clearLocalVideo = () => selectSequence(baseSequenceId)
+
+  const setFps = (fps: number) => {
+    if (!Number.isFinite(fps) || fps < 1 || fps > 240) return
+    setSequence(current => ({ ...current, fps, frames: Math.max(1, Math.round(current.duration * fps)) }))
+  }
+
+  return <AnalysisSessionContext.Provider value={{
+    sequence, baseSequenceId, seconds, playing, selectSequence, setSeconds, setPlaying,
+    openLocalVideo, clearLocalVideo, setFps,
+  }}>{children}</AnalysisSessionContext.Provider>
+}
+
+export function useAnalysisSession() {
+  const context = useContext(AnalysisSessionContext)
+  if (!context) throw new Error('useAnalysisSession must be used inside AnalysisSessionProvider')
+  return context
+}

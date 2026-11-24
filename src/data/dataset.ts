@@ -1,5 +1,6 @@
 export type Category = 'Assembly' | 'Kitchen' | 'Handling'
 export type Point3 = [number, number, number]
+export type SequenceSource = 'synthetic-demo' | 'local-video'
 
 export interface Sequence {
   id: string
@@ -12,9 +13,11 @@ export interface Sequence {
   width: number
   height: number
   scene: number
+  seed: number
   preview: string
   video: string
   actions: string[]
+  source: SequenceSource
 }
 
 const scenes: { name: string; category: Category; actions: string[] }[] = [
@@ -28,7 +31,7 @@ const scenes: { name: string; category: Category; actions: string[] }[] = [
 
 export const categories: Category[] = ['Assembly', 'Kitchen', 'Handling']
 export const categoryColors: Record<Category, string> = { Assembly: '#578bff', Kitchen: '#30d4df', Handling: '#a387fa' }
-export const dataset = { name: 'Synthetic Demo Dataset', version: '0.1.0', source: 'synthetic' as const }
+export const dataset = { name: 'Synthetic Demo Dataset', version: '0.2.0', source: 'synthetic' as const }
 const durations = [28, 32, 19, 25, 39, 23, 35, 21, 45, 29, 34, 26]
 const sceneIDs = [0, 1, 2, 3, 4, 5, 1, 0, 4, 2, 5, 3]
 const captureDays = [18, 18, 17, 17, 17, 16, 16, 15, 14, 14, 13, 12]
@@ -41,11 +44,12 @@ export const sequences: Sequence[] = durations.map((duration, index) => {
   const fps = 30
   const take = isRepeat ? '02' : '01'
   return {
-    ...scenes[scene], id, duration, fps, frames: duration * fps, width: 640, height: 360, scene,
+    ...scenes[scene], id, duration, fps, frames: duration * fps, width: 640, height: 360, scene, seed: index + 1,
     name: scenes[scene].name + ' ' + take,
     date: '2025-04-' + captureDays[index],
     preview: base + 'demo/scene-' + (scene + 1) + '.jpg',
     video: base + 'demo/' + id + '.mp4',
+    source: 'synthetic-demo',
   }
 })
 

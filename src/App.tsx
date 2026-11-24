@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Aperture, Box, Database, FileSearch, Film, FlaskConical, LayoutDashboard } from 'lucide-react'
+import { Aperture, Box, Database, FileSearch, Film, FlaskConical, LayoutDashboard, Moon, Sun } from 'lucide-react'
 import Dashboard from './pages/Dashboard'
 import { DemoBadge } from './components/UI'
 import { dataset, sequences } from './data/dataset'
+import { useAnalysisSession } from './context/AnalysisSession'
 
 const VideoAnalysis = lazy(() => import('./pages/VideoAnalysis'))
 const Analysis3D = lazy(() => import('./pages/Analysis3D'))
@@ -16,24 +17,35 @@ const navigation = [
 type Page = (typeof navigation)[number]['id']
 
 function readLocation() {
-  const [path, sequence] = window.location.hash.slice(1).split('/')
+  const [path, sequenceId] = window.location.hash.slice(1).split('/')
   const page = navigation.find(item => item.id === path)?.id ?? 'dashboard'
-  return { page, sequence: sequences.find(item => item.id === sequence) ?? sequences[0] }
+  return { page, sequenceId: sequences.some(item => item.id === sequenceId) ? sequenceId : sequences[0].id }
 }
 
 export default function App() {
   const [location, setLocation] = useState(readLocation)
+  const session = useAnalysisSession()
+  const [theme, setTheme] = useState<'dark' | 'light'>(() =>
+    localStorage.getItem('egosmith-theme') === 'light' ? 'light' : 'dark')
   useEffect(() => {
     const update = () => setLocation(readLocation())
     window.addEventListener('hashchange', update)
     return () => window.removeEventListener('hashchange', update)
   }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [location.page])
+  useEffect(() => {
+    if (location.sequenceId !== session.baseSequenceId) {
+      session.selectSequence(location.sequenceId)
+    }
+  }, [location.sequenceId, session.baseSequenceId])
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('egosmith-theme', theme)
+  }, [theme])
 
-  const { page, sequence } = location
+  const { page } = location
   const current = navigation.find(item => item.id === page)!
-  const selectSequence = (id: string) => { window.location.hash = page + '/' + id }
-  const makeLink = (target: Page) => target === 'dashboard' ? '#dashboard' : '#' + target + '/' + sequence.id
+  const makeLink = (target: Page) => target === 'dashboard' ? '#dashboard' : '#' + target + '/' + session.baseSequenceId
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#dashboard" aria-label="EGO-Smith Dashboard">
@@ -56,14 +68,20 @@ export default function App() {
     <div className="main-shell">
       <header className="topbar">
         <div className="breadcrumb"><Database size={16} /><span>Workspace</span><span className="slash">/</span><strong>{current.label}</strong></div>
-        <DemoBadge />
+        <div className="topbar-actions">
+          <button className="icon-button theme-toggle" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark')}>
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <DemoBadge local={session.sequence.source === 'local-video'} />
+        </div>
       </header>
       <main className="main-content" id="main">
         <Suspense fallback={<div className="panel loading" role="status">Loading workspace…</div>}>
           {page === 'dashboard' && <Dashboard />}
-          {page === 'video' && <VideoAnalysis key={sequence.id} sequence={sequence} onSequenceChange={selectSequence} />}
-          {page === '3d' && <Analysis3D key={sequence.id} sequence={sequence} onSequenceChange={selectSequence} />}
-          {page === 'inspector' && <DataInspector key={sequence.id} sequence={sequence} onSequenceChange={selectSequence} />}
+          {page === 'video' && <VideoAnalysis />}
+          {page === '3d' && <Analysis3D />}
+          {page === 'inspector' && <DataInspector />}
         </Suspense>
       </main>
     </div>

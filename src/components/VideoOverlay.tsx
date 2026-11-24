@@ -28,8 +28,8 @@ const placements = [
 export default function VideoOverlay({ sequence, seconds, layers, action }: {
   sequence: Sequence; seconds: number; layers: OverlayState; action: string
 }) {
-  const seed = Number(sequence.id.slice(-3))
-  const progress = seconds / sequence.duration
+  const seed = sequence.seed
+  const progress = sequence.duration ? seconds / sequence.duration : 0
   const phase = progress * Math.PI * 2
   const euler = cameraEuler(progress, seed)
   const visible = (layer: keyof typeof layerCoverage) => layers[layer] &&

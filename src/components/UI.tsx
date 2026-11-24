@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { ChevronDown, FlaskConical } from 'lucide-react'
 import { sequences } from '../data/dataset'
 
-export function DemoBadge() {
-  return <span className="demo-badge"><FlaskConical size={13} /> DEMO DATA</span>
+export function DemoBadge({ local = false }: { local?: boolean }) {
+  return <span className="demo-badge"><FlaskConical size={13} /> {local ? 'LOCAL VIDEO · DEMO LABELS' : 'DEMO DATA'}</span>
 }
 
 export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {

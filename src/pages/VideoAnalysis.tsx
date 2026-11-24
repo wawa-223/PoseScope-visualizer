@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { Box, Layers3, Maximize, Pause, Play, SkipBack, SkipForward } from 'lucide-react'
-import { actionSegments, formatCount, formatTime, frameAt, type Sequence } from '../data/dataset'
+import { Box, FileVideo2, Layers3, Maximize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-react'
+import { actionSegments, formatCount, formatTime, frameAt } from '../data/dataset'
 import { PageHeading, PanelHeading, Select, SequenceSelect, Toggle } from '../components/UI'
 import Timeline from '../components/Timeline'
 import VideoOverlay, { overlayLayers, type OverlayState } from '../components/VideoOverlay'
+import { useAnalysisSession } from '../context/AnalysisSession'
 
-export default function VideoAnalysis({ sequence, onSequenceChange }: { sequence: Sequence; onSequenceChange: (id: string) => void }) {
+export default function VideoAnalysis() {
+  const session = useAnalysisSession()
+  const { sequence, seconds, playing } = session
   const player = useRef<HTMLVideoElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const pendingSeek = useRef<number | null>(null)
-  const [seconds, setSeconds] = useState(0)
-  const [playing, setPlaying] = useState(false)
   const [rate, setRate] = useState('1')
   const [error, setError] = useState('')
+  const [loadingFile, setLoadingFile] = useState(false)
   const [layers, setLayers] = useState<OverlayState>({ keypoints: true, mesh: false, camera: true, action: true })
   const segments = actionSegments(sequence)
   const action = segments.find(item => seconds >= item.start && seconds < item.end) ?? segments.at(-1)!
@@ -21,7 +23,7 @@ export default function VideoAnalysis({ sequence, onSequenceChange }: { sequence
     const time = Math.max(0, Math.min(next, sequence.duration))
     if (player.current?.readyState) player.current.currentTime = time
     else pendingSeek.current = time
-    setSeconds(time)
+    session.setSeconds(time)
   }
   async function togglePlayback() {
     const video = player.current
@@ -40,31 +42,55 @@ export default function VideoAnalysis({ sequence, onSequenceChange }: { sequence
     if (!playing) return
     let request = 0
     const sync = () => {
-      if (player.current) setSeconds(player.current.currentTime)
+      if (player.current) session.setSeconds(player.current.currentTime)
       request = requestAnimationFrame(sync)
     }
     request = requestAnimationFrame(sync)
     return () => cancelAnimationFrame(request)
-  }, [playing])
+  }, [playing, sequence.duration])
+
+  useEffect(() => () => session.setPlaying(false), [])
+
+  const selectSequence = (id: string) => {
+    session.selectSequence(id)
+    window.location.hash = 'video/' + id
+  }
+
+  const openVideo = async (file: File | undefined) => {
+    if (!file) return
+    setLoadingFile(true)
+    setError('')
+    try { await session.openLocalVideo(file) }
+    catch (failure) { setError(failure instanceof Error ? failure.message : '无法打开这个视频。') }
+    finally { setLoadingFile(false) }
+  }
 
   return <>
-    <PageHeading title="Video Analysis" description="Review synthetic footage with synchronized demo overlays."
-      action={<SequenceSelect value={sequence.id} onChange={onSequenceChange} />} />
+    <PageHeading title="Video Analysis" description="Review a local or synthetic clip with synchronized procedural demo overlays."
+      action={<div className="heading-actions">
+        <label className="button video-picker"><FileVideo2 size={16} /> {loadingFile ? 'Reading video…' : 'Open Local Video'}
+          <input type="file" accept="video/mp4,video/webm,video/*" disabled={loadingFile} aria-label="Open local video"
+            onChange={event => { void openVideo(event.currentTarget.files?.[0]); event.currentTarget.value = '' }} />
+        </label>
+        <SequenceSelect value={session.baseSequenceId} onChange={selectSequence} />
+      </div>} />
     <div className="analysis-layout">
       <section className="panel player-panel">
-        <PanelHeading title={sequence.name} detail={sequence.id + ' · Synthetic video'} action={<span className="quiet-chip mono">{sequence.fps} FPS</span>} />
+        <PanelHeading title={sequence.name} detail={sequence.source === 'local-video' ? 'Local video · procedural demo annotations' : sequence.id + ' · synthetic demo video'}
+          action={<span className="quiet-chip mono">{sequence.fps} FPS</span>} />
         <div className="video-viewport" ref={viewport}>
           <div className="video-stage">
-            <video ref={player} src={sequence.video} poster={sequence.preview} preload="metadata" playsInline muted aria-label={sequence.name + ' synthetic demo video'}
-              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
-              onTimeUpdate={event => setSeconds(event.currentTarget.currentTime)}
+            <video key={sequence.video} ref={player} src={sequence.video} poster={sequence.preview || undefined} preload="metadata" playsInline muted aria-label={sequence.name + ' analysis video'}
+              onPlay={() => session.setPlaying(true)} onPause={() => session.setPlaying(false)} onEnded={() => session.setPlaying(false)}
+              onTimeUpdate={event => session.setSeconds(event.currentTarget.currentTime)}
               onLoadedMetadata={event => {
-                if (pendingSeek.current !== null) {
-                  event.currentTarget.currentTime = pendingSeek.current
+                const desired = pendingSeek.current ?? seconds
+                if (desired > 0) {
+                  event.currentTarget.currentTime = Math.min(desired, event.currentTarget.duration || desired)
                   pendingSeek.current = null
                 }
-              }} onError={() => setError('The local demo video could not be loaded.')} />
-            <span className="video-watermark">SYNTHETIC FOOTAGE</span>
+              }} onError={() => setError('视频无法加载。请重新选择文件或尝试 H.264 编码的 MP4。')} />
+            <span className="video-watermark">{sequence.source === 'local-video' ? 'LOCAL VIDEO · DEMO OVERLAYS' : 'SYNTHETIC FOOTAGE'}</span>
             <VideoOverlay sequence={sequence} seconds={seconds} layers={layers} action={action.label} />
             {!playing && <button className="big-play" aria-label="Play demo video" onClick={() => void togglePlayback()}><Play size={24} fill="currentColor" /></button>}
           </div>
@@ -97,8 +123,15 @@ export default function VideoAnalysis({ sequence, onSequenceChange }: { sequence
           <PanelHeading title="Frame Details" />
           <dl className="detail-list"><div><dt>Frame index</dt><dd>{formatCount(frameAt(sequence, seconds))} / {formatCount(sequence.frames - 1)}</dd></div>
             <div><dt>Resolution</dt><dd>{sequence.width} × {sequence.height}</dd></div>
-            <div><dt>Activity</dt><dd>{action.label}</dd></div></dl>
-          <a className="button panel-link" href={`#3d/${sequence.id}`}><Box size={16} /> Open 3D Analysis</a>
+            <div><dt>Activity</dt><dd>{action.label}</dd></div>
+            <div><dt>Data source</dt><dd>{sequence.source === 'local-video' ? 'Local video + demo labels' : 'Synthetic demo'}</dd></div></dl>
+          {sequence.source === 'local-video' && <div className="fps-editor">
+            <label htmlFor="video-fps">Timeline FPS</label>
+            <input id="video-fps" type="number" min="1" max="240" step="1" value={sequence.fps}
+              onChange={event => session.setFps(Number(event.target.value))} />
+            <button className="button" onClick={session.clearLocalVideo}><RotateCcw size={15} /> Return to demo</button>
+          </div>}
+          <a className="button panel-link" href={`#3d/${session.baseSequenceId}`}><Box size={16} /> Open 3D Analysis</a>
         </section>
       </aside>
     </div>

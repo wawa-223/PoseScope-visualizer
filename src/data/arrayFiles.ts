@@ -1,5 +1,5 @@
 import { unzipSync, zipSync } from 'fflate'
-import { actionSegments, dataset, type Sequence } from './dataset'
+import { actionSegments, type Sequence } from './dataset'
 import { cameraEuler, handJoints, motionPosition } from './motion'
 
 export const fileLimit = 24 * 1024 * 1024
@@ -91,6 +91,9 @@ function writeFloatArray(shape: number[], values: number[]) {
 export interface InspectableFile {
   name: string
   source: 'demo' | 'local'
+  description?: string
+  shapeMeaning?: string
+  units?: string
   load: () => Promise<Uint8Array>
 }
 
@@ -120,26 +123,34 @@ export async function inspectFile(file: InspectableFile): Promise<Preview> {
 }
 
 export function demoFiles(sequence: Sequence): InspectableFile[] {
-  const seed = Number(sequence.id.slice(-3))
+  const seed = sequence.seed
   const basedOnFrames = (get: (progress: number) => number[]) =>
     Array.from({ length: sequence.frames }, (_, frame) => get(frame / sequence.frames)).flat()
   const positions = (channel: 'left' | 'right') =>
     writeFloatArray([sequence.frames, 3], basedOnFrames(progress => motionPosition(channel, progress, seed)))
   const manifest = () => new TextEncoder().encode(JSON.stringify({
-    source: dataset.source, sequence_id: sequence.id, name: sequence.name, category: sequence.category,
+    source: sequence.source, sequence_id: sequence.id, name: sequence.name, category: sequence.category,
     fps: sequence.fps, frames: sequence.frames, duration_seconds: sequence.duration, resolution: [sequence.width, sequence.height],
     annotation: { units: 'scene units', pose_encoding: 'translation_xyz + euler_xyz radians', joint_count: 21,
       provenance: 'Procedurally generated demonstration data' },
     actions: actionSegments(sequence),
   }, null, 2))
   return [
-    { name: 'metadata.json', source: 'demo', load: async () => manifest() },
-    { name: 'hand_keypoints.npy', source: 'demo', load: async () => writeFloatArray([sequence.frames, 21, 3],
+    { name: 'metadata.json', source: 'demo', description: 'Video metadata, timing, resolution, actions and data provenance.',
+      shapeMeaning: 'JSON object describing the active analysis sequence.', units: 'Mixed metadata fields', load: async () => manifest() },
+    { name: 'hand_keypoints.npy', source: 'demo', description: 'Procedural 3D hand joints generated for interface demonstration.',
+      shapeMeaning: `${formatShape(sequence.frames, 21, 3)} = frames × 21 joints × XYZ`, units: 'Procedural scene units', load: async () => writeFloatArray([sequence.frames, 21, 3],
       basedOnFrames(progress => handJoints(.5 + .43 * Math.sin(progress * Math.PI * 4 + seed * .36)).flat())) },
-    { name: 'camera_pose.npy', source: 'demo', load: async () => writeFloatArray([sequence.frames, 6],
+    { name: 'camera_pose.npy', source: 'demo', description: 'Procedural camera translation and Euler rotation for each frame.',
+      shapeMeaning: `${formatShape(sequence.frames, 6)} = frames × (XYZ position + XYZ rotation)`, units: 'Scene units and radians', load: async () => writeFloatArray([sequence.frames, 6],
       basedOnFrames(progress => [...motionPosition('camera', progress, seed), ...cameraEuler(progress, seed)])) },
-    { name: 'trajectories.npz', source: 'demo', load: async () => zipSync({
+    { name: 'trajectories.npz', source: 'demo', description: 'Archive containing procedural left- and right-hand XYZ trajectories.',
+      shapeMeaning: `Each member is ${formatShape(sequence.frames, 3)} = frames × XYZ`, units: 'Procedural scene units', load: async () => zipSync({
       'left_hand.npy': positions('left'), 'right_hand.npy': positions('right'),
     }) },
   ]
+}
+
+function formatShape(...shape: number[]) {
+  return '[' + shape.map(value => value.toLocaleString('en-US')).join(', ') + ']'
 }
