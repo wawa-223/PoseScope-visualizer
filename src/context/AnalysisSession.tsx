@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { sequences, type Sequence } from '../data/dataset'
-import { loadH2OBundle, type H2OBundle } from '../data/h2oBundle'
+import { loadH2OBundle, loadH2OBundleFromUrl, type H2OBundle } from '../data/h2oBundle'
+import { fetchLocalH2OCatalog, type LocalH2OCatalogItem } from '../data/localH2OLibrary'
 
 interface LocalVideoMetadata {
   duration: number
@@ -14,11 +15,15 @@ interface AnalysisSessionValue {
   seconds: number
   playing: boolean
   h2oBundle: H2OBundle | null
+  localH2OCatalog: LocalH2OCatalogItem[]
+  localLibraryStatus: 'loading' | 'ready' | 'unavailable'
   selectSequence: (id: string) => void
   setSeconds: (seconds: number) => void
   setPlaying: (playing: boolean) => void
   openLocalVideo: (file: File) => Promise<void>
   openH2OBundle: (files: FileList) => Promise<void>
+  openLocalH2O: (id: string) => Promise<void>
+  refreshLocalLibrary: () => Promise<void>
   clearLocalVideo: () => void
   setFps: (fps: number) => void
 }
@@ -58,6 +63,8 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
   const [seconds, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [h2oBundle, setH2OBundle] = useState<H2OBundle | null>(null)
+  const [localH2OCatalog, setLocalH2OCatalog] = useState<LocalH2OCatalogItem[]>([])
+  const [localLibraryStatus, setLocalLibraryStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading')
   const localUrl = useRef<string | null>(null)
 
   const revokeLocalUrl = () => {
@@ -67,6 +74,19 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => () => revokeLocalUrl(), [])
+
+  const refreshLocalLibrary = async () => {
+    try {
+      const catalog = await fetchLocalH2OCatalog()
+      setLocalH2OCatalog(catalog)
+      setLocalLibraryStatus(catalog.length ? 'ready' : 'unavailable')
+    } catch {
+      setLocalH2OCatalog([])
+      setLocalLibraryStatus('unavailable')
+    }
+  }
+
+  useEffect(() => { void refreshLocalLibrary() }, [])
 
   const selectSequence = (id: string) => {
     const next = sequences.find(item => item.id === id)
@@ -126,14 +146,25 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
     setPlaying(false)
   }
 
+  const openLocalH2O = async (id: string) => {
+    if (!localH2OCatalog.some(item => item.id === id)) throw new Error(`本地H2O库中不存在 ${id}。`)
+    const bundle = await loadH2OBundleFromUrl(`/__h2o/bundles/${encodeURIComponent(id)}`)
+    revokeLocalUrl()
+    setH2OBundle(bundle)
+    setSequence(bundle.sequence)
+    setTime(0)
+    setPlaying(false)
+  }
+
   const setFps = (fps: number) => {
     if (!Number.isFinite(fps) || fps < 1 || fps > 240) return
     setSequence(current => ({ ...current, fps, frames: Math.max(1, Math.round(current.duration * fps)) }))
   }
 
   return <AnalysisSessionContext.Provider value={{
-    sequence, baseSequenceId, seconds, playing, h2oBundle, selectSequence, setSeconds, setPlaying,
-    openLocalVideo, openH2OBundle, clearLocalVideo, setFps,
+    sequence, baseSequenceId, seconds, playing, h2oBundle, localH2OCatalog, localLibraryStatus,
+    selectSequence, setSeconds, setPlaying, openLocalVideo, openH2OBundle, openLocalH2O,
+    refreshLocalLibrary, clearLocalVideo, setFps,
   }}>{children}</AnalysisSessionContext.Provider>
 }
 

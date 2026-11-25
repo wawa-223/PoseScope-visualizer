@@ -63,6 +63,28 @@ function requireFile(files: Map<string, File>, name: string) {
   return file
 }
 
+function buildBundle(manifest: H2OManifest, actions: H2OAction[], arrays: H2OBundle['arrays'], inspectorFiles: InspectableFile[], videoUrl: string): H2OBundle {
+  const { hands } = arrays
+  if (manifest.capabilities.handKeypoints3D && !hands.keypoints3d) {
+    throw new Error('manifest 声明包含手部关键点，但 hands.npz 中没有 keypoints3d。')
+  }
+  const timelineActions: ActionSegment[] = actions.map(action => ({
+    label: action.label,
+    start: action.startFrame / manifest.fps,
+    end: Math.min(manifest.durationSeconds, (action.endFrame + 1) / manifest.fps),
+  }))
+  const width = manifest.videoEncoding?.encodedWidth ?? manifest.intrinsics?.width ?? 455
+  const height = manifest.videoEncoding?.encodedHeight ?? manifest.intrinsics?.height ?? 256
+  const sequence: Sequence = {
+    id: manifest.sequenceId, name: manifest.sequenceId, category: 'Handling', date: '',
+    duration: manifest.durationSeconds, fps: manifest.fps, frames: manifest.frameCount,
+    width, height, scene: 0, seed: 0, preview: '', video: videoUrl,
+    actions: [...new Set(actions.filter(action => action.actionId !== 0).map(action => action.label))],
+    timelineActions, source: 'h2o-bundle',
+  }
+  return { manifest, sequence, actions, arrays, inspectorFiles, videoUrl }
+}
+
 export async function loadH2OBundle(list: FileList): Promise<H2OBundle> {
   const selected = Array.from(list)
   const files = new Map(selected.map(file => [basename(file.webkitRelativePath || file.name), file]))
@@ -83,35 +105,7 @@ export async function loadH2OBundle(list: FileList): Promise<H2OBundle> {
   const [hands, camera, objects, frameLabels] = await Promise.all([
     readArchive('hands'), readArchive('camera'), readArchive('objects'), readArchive('frameLabels'),
   ])
-  if (manifest.capabilities.handKeypoints3D && !hands.keypoints3d) {
-    throw new Error('manifest 声明包含手部关键点，但 hands.npz 中没有 keypoints3d。')
-  }
-  const timelineActions: ActionSegment[] = actions.map(action => ({
-    label: action.label,
-    start: action.startFrame / manifest.fps,
-    end: Math.min(manifest.durationSeconds, (action.endFrame + 1) / manifest.fps),
-  }))
   const videoUrl = URL.createObjectURL(videoFile)
-  const width = manifest.videoEncoding?.encodedWidth ?? manifest.intrinsics?.width ?? 455
-  const height = manifest.videoEncoding?.encodedHeight ?? manifest.intrinsics?.height ?? 256
-  const sequence: Sequence = {
-    id: manifest.sequenceId,
-    name: manifest.sequenceId,
-    category: 'Handling',
-    date: '',
-    duration: manifest.durationSeconds,
-    fps: manifest.fps,
-    frames: manifest.frameCount,
-    width,
-    height,
-    scene: 0,
-    seed: 0,
-    preview: '',
-    video: videoUrl,
-    actions: [...new Set(actions.filter(action => action.actionId !== 0).map(action => action.label))],
-    timelineActions,
-    source: 'h2o-bundle',
-  }
   const inspectorFiles: InspectableFile[] = selected
     .filter(file => /\.(json|npy|npz)$/i.test(file.name))
     .map(file => ({
@@ -120,7 +114,36 @@ export async function loadH2OBundle(list: FileList): Promise<H2OBundle> {
       description: `Real H2O bundle file from ${manifest.sequenceId}.`,
       load: () => fileBytes(file),
     }))
-  return { manifest, sequence, actions, arrays: { hands, camera, objects, frameLabels }, inspectorFiles, videoUrl }
+  return buildBundle(manifest, actions, { hands, camera, objects, frameLabels }, inspectorFiles, videoUrl)
+}
+
+async function fetchBytes(url: string) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`无法读取 ${url}（${response.status}）。`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+export async function loadH2OBundleFromUrl(baseUrl: string): Promise<H2OBundle> {
+  const root = baseUrl.replace(/\/$/, '')
+  const manifest = JSON.parse(decoder.decode(await fetchBytes(`${root}/manifest.json`))) as H2OManifest
+  if (!manifest.sequenceId || !manifest.frameCount || !manifest.fps || manifest.isSyntheticDemo) {
+    throw new Error('本地数据目录中的 manifest.json 无效。')
+  }
+  const actionsName = manifest.files.actions || 'actions.json'
+  const actions = JSON.parse(decoder.decode(await fetchBytes(`${root}/${actionsName}`))) as H2OAction[]
+  const readArchive = async (key: string) => {
+    const name = manifest.files[key]
+    return name ? archiveArrays(await fetchBytes(`${root}/${name}`)) : {}
+  }
+  const [hands, camera, objects, frameLabels] = await Promise.all([
+    readArchive('hands'), readArchive('camera'), readArchive('objects'), readArchive('frameLabels'),
+  ])
+  const names = Object.values(manifest.files).filter((name): name is string => typeof name === 'string' && /\.(json|npy|npz)$/i.test(name))
+  const inspectorFiles: InspectableFile[] = names.map(name => ({
+    name, source: 'local', description: `Real H2O library file from ${manifest.sequenceId}.`, load: () => fetchBytes(`${root}/${name}`),
+  }))
+  const videoName = manifest.files.video || 'video.mp4'
+  return buildBundle(manifest, actions, { hands, camera, objects, frameLabels }, inspectorFiles, `${root}/${videoName}`)
 }
 
 export function arrayNumber(array: NumericArray, index: number) {

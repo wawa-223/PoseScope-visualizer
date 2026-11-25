@@ -50,12 +50,14 @@ npm run preview # 预览已构建版本
 
 ## 打开真实 H2O 数据包
 
-1. 使用 `tools/adapters/h2o/run_h2o_adapter.py` 将一个 `cam4` 序列转换为统一数据包。
-2. 启动前端并进入 **Video Analysis**，点击 **Open H2O Bundle**。
-3. 选择转换后的整个目录，而不是只选择 `video.mp4`。
-4. 浏览器读取 `manifest.json`、视频、NPZ 数组和 `actions.json`；文件只在本机读取，不会上传。
+1. 使用 `tools/adapters/h2o/run_h2o_adapter.py` 将 `cam4` 序列转换为统一数据包。
+2. 把转换后的目录放在 `local-data/h2o/<sequence-id>/`；每个目录应包含 `manifest.json`、`video.mp4`、NPZ 数组和 `actions.json`。
+3. 运行 `npm run dev`。Dashboard 会自动扫描这些目录，展示真实的序列数、帧数、时长、动作标签和标注覆盖率。
+4. 在 Dashboard 的 **Local H2O sequences** 列表中点击任意序列，即可直接进入同步的视频分析，无需再次选择目录或执行命令行。
 
-H2O 模式会显示 **REAL H2O DATA**。当前真实视频图层包括由 `hands.npz` 和相机内参投影的左右手关键点，以及由 `actions.json` 生成的动作时间轴。真实 MANO 表面和相机姿态的二维绘制尚未接入，因此对应开关会被禁用。三维页同样不会用程序化轨迹冒充 H2O 结果。
+仍可在 **Video Analysis** 中使用 **Open H2O Bundle** 手动选择项目外的转换目录。两种方式都只在本机读取文件；`local-data/` 已被 `.gitignore` 排除，不会上传到 GitHub。
+
+H2O 模式会显示 **REAL H2O DATA**。真实图层包括手部关键点、MANO 代理网格、相机姿态、物体姿态和动作时间轴；三维页显示从 H2O 坐标数据计算的手部、相机和物体运动，不会用程序化轨迹冒充真实结果。
 
 右上角按钮可在蓝灰深色和浅色主题之间切换，选择会保存在当前浏览器中。
 

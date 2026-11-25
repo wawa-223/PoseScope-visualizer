@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Aperture, Box, Database, FileSearch, Film, FlaskConical, LayoutDashboard, Moon, Sun } from 'lucide-react'
-import Dashboard from './pages/Dashboard'
+import Dashboard from './pages/RealDashboard'
 import { DemoBadge } from './components/UI'
 import { dataset, sequences } from './data/dataset'
 import { useAnalysisSession } from './context/AnalysisSession'
