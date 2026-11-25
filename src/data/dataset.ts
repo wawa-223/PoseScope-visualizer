@@ -1,6 +1,12 @@
 export type Category = 'Assembly' | 'Kitchen' | 'Handling'
 export type Point3 = [number, number, number]
-export type SequenceSource = 'synthetic-demo' | 'local-video'
+export type SequenceSource = 'synthetic-demo' | 'local-video' | 'h2o-bundle'
+
+export interface ActionSegment {
+  label: string
+  start: number
+  end: number
+}
 
 export interface Sequence {
   id: string
@@ -17,6 +23,7 @@ export interface Sequence {
   preview: string
   video: string
   actions: string[]
+  timelineActions?: ActionSegment[]
   source: SequenceSource
 }
 
@@ -31,7 +38,7 @@ const scenes: { name: string; category: Category; actions: string[] }[] = [
 
 export const categories: Category[] = ['Assembly', 'Kitchen', 'Handling']
 export const categoryColors: Record<Category, string> = { Assembly: '#578bff', Kitchen: '#30d4df', Handling: '#a387fa' }
-export const dataset = { name: 'Synthetic Demo Dataset', version: '0.2.0', source: 'synthetic' as const }
+export const dataset = { name: 'EGO-Smith Visual Analytics', version: '0.3.0', source: 'hybrid' as const }
 const durations = [28, 32, 19, 25, 39, 23, 35, 21, 45, 29, 34, 26]
 const sceneIDs = [0, 1, 2, 3, 4, 5, 1, 0, 4, 2, 5, 3]
 const captureDays = [18, 18, 17, 17, 17, 16, 16, 15, 14, 14, 13, 12]
@@ -64,6 +71,7 @@ export const frameAt = (sequence: Sequence, seconds: number) =>
   Math.min(sequence.frames - 1, Math.max(0, Math.floor(seconds * sequence.fps + 0.0001)))
 
 export function actionSegments(sequence: Sequence) {
+  if (sequence.timelineActions) return sequence.timelineActions
   const boundaries = [0, 0.25, 0.72, 1]
   return sequence.actions.map((label, index) => ({
     label,

@@ -170,7 +170,16 @@ export default function DataInspector() {
   const [localOpen, setLocalOpen] = useState(true)
   const [notice, setNotice] = useState('')
   const [uploadVersion, setUploadVersion] = useState(0)
-  useEffect(() => setFile(demo[0]), [demo])
+  useEffect(() => {
+    if (session.h2oBundle?.inspectorFiles.length) {
+      setLocals(session.h2oBundle.inspectorFiles)
+      setFile(session.h2oBundle.inspectorFiles[0])
+      setLocalOpen(true)
+    } else {
+      setLocals([])
+      setFile(demo[0])
+    }
+  }, [demo, session.h2oBundle])
   const selectSequence = (id: string) => {
     session.selectSequence(id)
     window.location.hash = 'inspector/' + id
@@ -192,12 +201,12 @@ export default function DataInspector() {
     setNotice(added.length < files.length ? 'Some files were skipped. Choose JSON, NPY or NPZ files up to 24 MiB each.' : '')
   }
   return <>
-    <PageHeading title="Data Inspector" description="Explore synthetic annotations and preview NumPy or JSON files from your device."
+    <PageHeading title="Data Inspector" description={sequence.source === 'h2o-bundle' ? 'Inspect the real manifest, arrays and action intervals loaded from the H2O bundle.' : 'Explore synthetic annotations and preview NumPy or JSON files from your device.'}
       action={<SequenceSelect value={session.baseSequenceId} onChange={selectSequence} />} />
     <div className="session-status" role="status"><span className="status-label">Synchronized sample</span>
       <strong className="mono">Frame {formatCount(frameAt(sequence, session.seconds))}</strong>
       <span className="mono">{formatTime(session.seconds)} / {formatTime(sequence.duration)}</span>
-      <span>{sequence.source === 'local-video' ? 'Local video timing · procedural arrays' : 'Synthetic demo timing and arrays'}</span>
+      <span>{sequence.source === 'h2o-bundle' ? 'Real H2O timing and converted arrays' : sequence.source === 'local-video' ? 'Local video timing · no linked arrays' : 'Synthetic demo timing and arrays'}</span>
     </div>
     <div className="inspector-layout">
       <aside className="panel file-tree">

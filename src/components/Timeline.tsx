@@ -6,12 +6,13 @@ import { PanelHeading } from './UI'
 export default function Timeline({ sequence, seconds, layers, onSeek }: {
   sequence: Sequence; seconds: number; layers: OverlayState; onSeek: (seconds: number) => void
 }) {
+  const real = sequence.source === 'h2o-bundle'
   function scrub(event: PointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
     onSeek(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * sequence.duration)
   }
   return <section className="panel timeline-panel">
-    <PanelHeading title="Annotation Timeline" detail="Select a time or an action segment to seek the demo clip." action={<span className="mono timeline-time">{formatTime(seconds)} / {formatTime(sequence.duration)}</span>} />
+    <PanelHeading title="Annotation Timeline" detail={real ? 'Real H2O frame labels converted into synchronized intervals.' : 'Select a time or an action segment to seek the clip.'} action={<span className="mono timeline-time">{formatTime(seconds)} / {formatTime(sequence.duration)}</span>} />
     <div className="timeline-scroll">
       <div className="timeline">
         <div className="timeline-caption">TRACK</div>
@@ -27,7 +28,7 @@ export default function Timeline({ sequence, seconds, layers, onSeek }: {
               ? actionSegments(sequence).map(segment => <button type="button" className="track-segment" title={segment.label} key={segment.label}
                 style={{ left: `${segment.start / sequence.duration * 100}%`, width: `${(segment.end - segment.start) / sequence.duration * 100}%` }}
                 onClick={() => onSeek(segment.start)}>{segment.label}</button>)
-              : layerCoverage[layer.id].map(([start, end]) => <span className="track-segment" key={start} style={{ left: start * 100 + '%', width: (end - start) * 100 + '%' }} />)}
+              : (real ? [[0, 1]] : layerCoverage[layer.id]).map(([start, end]) => <span className="track-segment" key={start} style={{ left: start * 100 + '%', width: (end - start) * 100 + '%' }} />)}
           </div>
         </div>)}
         <div className="playhead-area"><span style={{ left: seconds / sequence.duration * 100 + '%' }} /></div>

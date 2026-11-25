@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { cameraEuler, handEdges, handJoints, motionChannels, motionColors, motionPosition, type MotionChannel } from '../data/motion'
 
-export type SceneLayers = Record<MotionChannel | 'models' | 'grid', boolean>
+export type SceneLayers = Record<MotionChannel | 'models' | 'grid' | 'object', boolean>
 
 function buildHand(color: string, side: 'left' | 'right', sphere: THREE.SphereGeometry, cylinder: THREE.CylinderGeometry) {
   const group = new THREE.Group()

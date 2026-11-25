@@ -240,6 +240,12 @@ td { padding: 10px 14px; color: #b6c4d9; font-size: .85rem; border-bottom: 1px s
 .toggle-row input:checked + .switch { background: #365f9e; border-color: #658dd0; }
 .toggle-row input:checked + .switch::after { transform: translateX(14px); background: #edf5ff; }
 .toggle-row input:focus-visible + .switch { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.toggle-disabled { cursor: not-allowed; opacity: .48; }
+.real-data-badge, .real-chip { color: #8ee8d6; border-color: #347d73; background: #12342f; }
+.real-dataset-card { border-color: #2e776e; background: #12302e; }
+.real-data-placeholder { padding-bottom: 18px; }
+.real-data-placeholder > p { color: var(--muted); line-height: 1.65; margin: 0 19px 14px; max-width: 850px; }
+.real-data-link { display: inline-flex; margin: 0 19px; }
 .detail-list { margin: 0; padding: 0 19px 13px; }
 .detail-list > div { display: flex; justify-content: space-between; align-items: baseline; gap: 9px; padding: 8px 0; }
 .detail-list > div + div { border-top: 1px solid var(--soft-border); }

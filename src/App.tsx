@@ -59,8 +59,8 @@ export default function App() {
         </a>)}
       </nav>
       <div className="sidebar-footer">
-        <div className="dataset-card"><span className="dataset-icon"><FlaskConical size={17} /></span>
-          <span><strong>Demo workspace</strong><small>Synthetic data only</small></span>
+        <div className={'dataset-card' + (session.sequence.source === 'h2o-bundle' ? ' real-dataset-card' : '')}><span className="dataset-icon"><FlaskConical size={17} /></span>
+          <span><strong>{session.sequence.source === 'h2o-bundle' ? 'H2O workspace' : 'Demo workspace'}</strong><small>{session.sequence.source === 'h2o-bundle' ? 'Real converted annotations' : 'Synthetic data only'}</small></span>
         </div>
         <span className="version">EGO-Smith Visual Analytics <span>v{dataset.version}</span></span>
       </div>
@@ -73,7 +73,7 @@ export default function App() {
             title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          <DemoBadge local={session.sequence.source === 'local-video'} />
+          <DemoBadge local={session.sequence.source === 'local-video'} real={session.sequence.source === 'h2o-bundle'} />
         </div>
       </header>
       <main className="main-content" id="main">

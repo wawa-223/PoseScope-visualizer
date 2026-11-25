@@ -2,8 +2,8 @@ import type { ReactNode } from 'react'
 import { ChevronDown, FlaskConical } from 'lucide-react'
 import { sequences } from '../data/dataset'
 
-export function DemoBadge({ local = false }: { local?: boolean }) {
-  return <span className="demo-badge"><FlaskConical size={13} /> {local ? 'LOCAL VIDEO · DEMO LABELS' : 'DEMO DATA'}</span>
+export function DemoBadge({ local = false, real = false }: { local?: boolean; real?: boolean }) {
+  return <span className={'demo-badge' + (real ? ' real-data-badge' : '')}><FlaskConical size={13} /> {real ? 'REAL H2O DATA' : local ? 'LOCAL VIDEO · NO REAL LABELS' : 'DEMO DATA'}</span>
 }
 
 export function PageHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
@@ -35,13 +35,13 @@ export function SequenceSelect({ value, onChange }: { value: string; onChange: (
   </Select>
 }
 
-export function Toggle({ label, detail, color, checked, onChange }: {
-  label: string; detail?: string; color: string; checked: boolean; onChange: () => void
+export function Toggle({ label, detail, color, checked, disabled = false, onChange }: {
+  label: string; detail?: string; color: string; checked: boolean; disabled?: boolean; onChange: () => void
 }) {
-  return <label className="toggle-row">
+  return <label className={'toggle-row' + (disabled ? ' toggle-disabled' : '')}>
     <span className="layer-dot" style={{ backgroundColor: color }} />
     <span className="toggle-text"><strong>{label}</strong>{detail && <small>{detail}</small>}</span>
-    <input type="checkbox" role="switch" checked={checked} onChange={onChange} />
+    <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={onChange} />
     <span className="switch" aria-hidden="true" />
   </label>
 }

@@ -1,10 +1,12 @@
 import { type Sequence } from '../data/dataset'
 import { cameraEuler, handEdges, handJoints, motionColors } from '../data/motion'
+import { arrayNumber, type H2OBundle } from '../data/h2oBundle'
 
 export const overlayLayers = [
   { id: 'keypoints', label: 'Hand keypoints', detail: '21 joints per hand', color: '#2bdee2' },
   { id: 'mesh', label: 'MANO mesh proxy', detail: 'Procedural hand surface', color: '#5a91ff' },
   { id: 'camera', label: 'Camera pose', detail: 'Simulated orientation axes', color: '#a98afb' },
+  { id: 'object', label: 'Object pose', detail: '3D object landmarks', color: '#69d59b' },
   { id: 'action', label: 'Action labels', detail: 'Scripted activity segments', color: '#f1b970' },
 ] as const
 export type OverlayId = (typeof overlayLayers)[number]['id']
@@ -14,6 +16,7 @@ export const layerCoverage = {
   keypoints: [[0, .47], [.49, 1]],
   mesh: [[0, .38], [.42, .81], [.84, .97]],
   camera: [[0, 1]],
+  object: [[0, 1]],
 }
 
 const placements = [
@@ -25,9 +28,66 @@ const placements = [
   [[134, 286, 36], [507, 280, -43]],
 ]
 
-export default function VideoOverlay({ sequence, seconds, layers, action }: {
-  sequence: Sequence; seconds: number; layers: OverlayState; action: string
+function RealH2OOverlay({ bundle, sequence, seconds, layers }: {
+  bundle: H2OBundle; sequence: Sequence; seconds: number; layers: OverlayState
 }) {
+  const keypoints = bundle.arrays.hands.keypoints3d
+  const valid = bundle.arrays.hands.valid
+  const objectPoints = bundle.arrays.objects.keypoints3d
+  const objectValid = bundle.arrays.objects.valid
+  const cameraPose = bundle.arrays.camera.camera_to_world
+  const intrinsics = bundle.manifest.intrinsics
+  if (!intrinsics) return null
+  const frame = Math.min(sequence.frames - 1, Math.max(0, Math.floor(seconds * sequence.fps)))
+  const sourceWidth = bundle.manifest.videoEncoding?.sourceWidth ?? intrinsics.width
+  const sourceHeight = bundle.manifest.videoEncoding?.sourceHeight ?? intrinsics.height
+  const scaleX = sourceWidth / intrinsics.width
+  const scaleY = sourceHeight / intrinsics.height
+  const project = (x: number, y: number, z: number) => z > 0 && [x, y, z].every(Number.isFinite)
+    ? [(intrinsics.fx * x / z + intrinsics.cx) * scaleX, (intrinsics.fy * y / z + intrinsics.cy) * scaleY] as const : null
+  return <svg className="video-overlay" viewBox={`0 0 ${sequence.width} ${sequence.height}`} aria-hidden="true">
+    {(layers.keypoints || layers.mesh) && keypoints && (['left', 'right'] as const).map((side, hand) => {
+      if (valid && !arrayNumber(valid, frame * 2 + hand)) return null
+      const points = Array.from({ length: 21 }, (_, joint) => {
+        const offset = ((frame * 2 + hand) * 21 + joint) * 3
+        return project(arrayNumber(keypoints, offset), arrayNumber(keypoints, offset + 1), arrayNumber(keypoints, offset + 2))
+      })
+      const color = motionColors[side]
+      const faces = [[0, 1, 5], [0, 5, 9], [0, 9, 13], [0, 13, 17], [1, 2, 5], [5, 6, 9], [9, 10, 13], [13, 14, 17]]
+      return <g key={side} stroke={color} vectorEffect="non-scaling-stroke">
+        {layers.mesh && faces.map((face, index) => face.every(joint => points[joint]) && <polygon key={index}
+          points={face.map(joint => points[joint]!.join(',')).join(' ')} fill={color} fillOpacity=".18" strokeWidth="1" />)}
+        {layers.keypoints && handEdges.map(([from, to]) => points[from] && points[to] && <line key={to}
+          x1={points[from]![0]} y1={points[from]![1]} x2={points[to]![0]} y2={points[to]![1]} />)}
+        {layers.keypoints && points.map((point, index) => point && <circle key={index} cx={point[0]} cy={point[1]} r="2.1" fill="#07111e" />)}
+      </g>
+    })}
+    {layers.object && objectPoints && (!objectValid || arrayNumber(objectValid, frame) !== 0) && <g fill="#0b1d18" stroke="#69d59b" strokeWidth="1.4">
+      {Array.from({ length: 21 }, (_, index) => {
+        const offset = (frame * 21 + index) * 3
+        const point = project(arrayNumber(objectPoints, offset), arrayNumber(objectPoints, offset + 1), arrayNumber(objectPoints, offset + 2))
+        return point && <circle key={index} cx={point[0]} cy={point[1]} r={index === 0 ? 4 : 2.2} />
+      })}
+    </g>}
+    {layers.camera && cameraPose && <g transform={`translate(${sequence.width - 62} 58)`}>
+      <rect x="-43" y="-38" width="86" height="76" rx="7" fill="#081321" fillOpacity=".88" stroke="#a98afb" />
+      {([
+        ['#f58ca3', 0, 4], ['#7de3a5', 1, 5], ['#779fff', 2, 6],
+      ] as const).map(([color, xIndex, yIndex]) => <line key={color} x1="0" y1="0"
+        x2={arrayNumber(cameraPose, frame * 16 + xIndex) * 24}
+        y2={-arrayNumber(cameraPose, frame * 16 + yIndex) * 24} stroke={color} strokeWidth="2.4" />)}
+      <circle r="3" fill="#e9efff" /><text y="30" textAnchor="middle" fill="#b9c7e0" fontSize="10">CAMERA</text>
+    </g>}
+  </svg>
+}
+
+export default function VideoOverlay({ sequence, seconds, layers, action, h2oBundle }: {
+  sequence: Sequence; seconds: number; layers: OverlayState; action: string; h2oBundle?: H2OBundle | null
+}) {
+  if (h2oBundle) return <>
+    <RealH2OOverlay bundle={h2oBundle} sequence={sequence} seconds={seconds} layers={layers} />
+    {layers.action && <span className="video-action"><i />{action}</span>}
+  </>
   const seed = sequence.seed
   const progress = sequence.duration ? seconds / sequence.duration : 0
   const phase = progress * Math.PI * 2

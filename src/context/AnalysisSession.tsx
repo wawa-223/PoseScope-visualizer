@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
 import { sequences, type Sequence } from '../data/dataset'
+import { loadH2OBundle, type H2OBundle } from '../data/h2oBundle'
 
 interface LocalVideoMetadata {
   duration: number
@@ -12,10 +13,12 @@ interface AnalysisSessionValue {
   baseSequenceId: string
   seconds: number
   playing: boolean
+  h2oBundle: H2OBundle | null
   selectSequence: (id: string) => void
   setSeconds: (seconds: number) => void
   setPlaying: (playing: boolean) => void
   openLocalVideo: (file: File) => Promise<void>
+  openH2OBundle: (files: FileList) => Promise<void>
   clearLocalVideo: () => void
   setFps: (fps: number) => void
 }
@@ -54,6 +57,7 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
   const [baseSequenceId, setBaseSequenceId] = useState(sequences[0].id)
   const [seconds, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [h2oBundle, setH2OBundle] = useState<H2OBundle | null>(null)
   const localUrl = useRef<string | null>(null)
 
   const revokeLocalUrl = () => {
@@ -68,6 +72,7 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
     const next = sequences.find(item => item.id === id)
     if (!next) return
     revokeLocalUrl()
+    setH2OBundle(null)
     setSequence(next)
     setBaseSequenceId(next.id)
     setTime(0)
@@ -85,6 +90,7 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
       const metadata = await readVideoMetadata(url)
       revokeLocalUrl()
       localUrl.current = url
+      setH2OBundle(null)
       const base = sequences.find(item => item.id === baseSequenceId) ?? sequences[0]
       const fps = 30
       setSequence({
@@ -110,14 +116,24 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
 
   const clearLocalVideo = () => selectSequence(baseSequenceId)
 
+  const openH2OBundle = async (files: FileList) => {
+    const bundle = await loadH2OBundle(files)
+    revokeLocalUrl()
+    localUrl.current = bundle.videoUrl
+    setH2OBundle(bundle)
+    setSequence(bundle.sequence)
+    setTime(0)
+    setPlaying(false)
+  }
+
   const setFps = (fps: number) => {
     if (!Number.isFinite(fps) || fps < 1 || fps > 240) return
     setSequence(current => ({ ...current, fps, frames: Math.max(1, Math.round(current.duration * fps)) }))
   }
 
   return <AnalysisSessionContext.Provider value={{
-    sequence, baseSequenceId, seconds, playing, selectSequence, setSeconds, setPlaying,
-    openLocalVideo, clearLocalVideo, setFps,
+    sequence, baseSequenceId, seconds, playing, h2oBundle, selectSequence, setSeconds, setPlaying,
+    openLocalVideo, openH2OBundle, clearLocalVideo, setFps,
   }}>{children}</AnalysisSessionContext.Provider>
 }
 
