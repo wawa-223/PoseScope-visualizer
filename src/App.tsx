@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Aperture, Box, Database, FileSearch, Film, FlaskConical, LayoutDashboard, Moon, Sun } from 'lucide-react'
 import Dashboard from './pages/RealDashboard'
-import { DemoBadge } from './components/UI'
+import { DemoBadge, PageHeading } from './components/UI'
 import { dataset, sequences } from './data/dataset'
 import { useAnalysisSession } from './context/AnalysisSession'
+import MissingH2O from './pages/MissingH2O'
 
 const VideoAnalysis = lazy(() => import('./pages/VideoAnalysis'))
 const Analysis3D = lazy(() => import('./pages/Analysis3D'))
@@ -45,6 +46,9 @@ export default function App() {
 
   const { page } = location
   const current = navigation.find(item => item.id === page)!
+  const dataLoading = session.localLibraryStatus === 'loading'
+  const dataMissing = session.localLibraryStatus === 'unavailable' && !session.h2oBundle
+  const sequenceRequired = session.localLibraryStatus === 'ready' && !session.h2oBundle && page !== 'dashboard'
   const makeLink = (target: Page) => target === 'dashboard' ? '#dashboard' : '#' + target + '/' + session.baseSequenceId
   return <div className="app-shell">
     <aside className="sidebar">
@@ -60,7 +64,7 @@ export default function App() {
       </nav>
       <div className="sidebar-footer">
         <div className={'dataset-card' + (session.sequence.source === 'h2o-bundle' ? ' real-dataset-card' : '')}><span className="dataset-icon"><FlaskConical size={17} /></span>
-          <span><strong>{session.sequence.source === 'h2o-bundle' ? 'H2O workspace' : 'Demo workspace'}</strong><small>{session.sequence.source === 'h2o-bundle' ? 'Real converted annotations' : 'Synthetic data only'}</small></span>
+          <span><strong>{dataMissing ? 'No dataset' : session.sequence.source === 'h2o-bundle' ? 'H2O workspace' : 'H2O library'}</strong><small>{dataMissing ? 'Install H2O to continue' : session.sequence.source === 'h2o-bundle' ? 'Real converted annotations' : dataLoading ? 'Scanning local data' : 'Select a real sequence'}</small></span>
         </div>
         <span className="version">EGO-Smith Visual Analytics <span>v{dataset.version}</span></span>
       </div>
@@ -73,15 +77,20 @@ export default function App() {
             title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          <DemoBadge local={session.sequence.source === 'local-video'} real={session.sequence.source === 'h2o-bundle'} />
+          {dataMissing ? <span className="demo-badge no-data-badge"><Database size={13} />NO DATA INSTALLED</span> : dataLoading ? <span className="demo-badge pending-data-badge"><Database size={13} />SCANNING H2O DATA</span> : sequenceRequired || (page === 'dashboard' && !session.h2oBundle) ? <span className="demo-badge pending-data-badge"><Database size={13} />SELECT H2O SEQUENCE</span> : <DemoBadge local={session.sequence.source === 'local-video'} real={session.sequence.source === 'h2o-bundle'} />}
         </div>
       </header>
       <main className="main-content" id="main">
         <Suspense fallback={<div className="panel loading" role="status">Loading workspace…</div>}>
-          {page === 'dashboard' && <Dashboard />}
-          {page === 'video' && <VideoAnalysis />}
-          {page === '3d' && <Analysis3D />}
-          {page === 'inspector' && <DataInspector />}
+          {dataLoading && page !== 'dashboard' ? <div className="panel loading" role="status">Scanning local H2O library…</div> : dataMissing ? <MissingH2O onRefresh={() => void session.refreshLocalLibrary()} /> : sequenceRequired ? <>
+            <PageHeading title="请选择 H2O 序列" description="分析页面只展示真实 H2O 数据，不再加载旧的合成 Demo。" />
+            <section className="panel sequence-required"><Database size={25} /><div><h2>尚未选择分析序列</h2><p>返回主页，从 Local H2O sequences 列表中打开一个转换完成的序列。</p><a className="button primary-setup-link" href="#dashboard">返回数据主页</a></div></section>
+          </> : <>
+            {page === 'dashboard' && <Dashboard />}
+            {page === 'video' && <VideoAnalysis />}
+            {page === '3d' && <Analysis3D />}
+            {page === 'inspector' && <DataInspector />}
+          </>}
         </Suspense>
       </main>
     </div>

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import { Activity, ArrowUpRight, Box, ChevronLeft, ChevronRight, Clock3, Database, Download, Film, Hand, Layers3, RefreshCw, Search } from 'lucide-react'
 import { PageHeading, PanelHeading, Select } from '../components/UI'
-import { formatCount, formatTime, sequences } from '../data/dataset'
+import { formatCount, formatTime } from '../data/dataset'
 import type { LocalH2OCatalogItem } from '../data/localH2OLibrary'
 import { useAnalysisSession } from '../context/AnalysisSession'
+import MissingH2O from './MissingH2O'
 
 const pageSize = 6
 
@@ -39,11 +40,6 @@ function Coverage({ items }: { items: LocalH2OCatalogItem[] }) {
   return <section className="panel coverage-panel"><PanelHeading title="Available modalities" detail="Files detected across the local converted library" /><div className="coverage-grid">{modalities.map(({ key, label, icon: Icon }) => { const count = items.filter(item => item.capabilities[key]).length; return <div key={key}><Icon size={18} /><span>{label}</span><strong>{count}/{items.length}</strong><small>{count === items.length ? 'Complete' : 'Partial'}</small></div> })}</div></section>
 }
 
-function Fallback() {
-  const frames = sequences.reduce((sum, item) => sum + item.frames, 0), duration = sequences.reduce((sum, item) => sum + item.duration, 0)
-  return <section className="panel local-library-empty"><Database size={25} /><div><h2>Local H2O library not detected</h2><p>Place converted bundles under <code>local-data/h2o</code> and restart the development server. The values below are an explicitly labelled synthetic UI fallback—not research results.</p><div className="fallback-metrics"><span><strong>{sequences.length}</strong> synthetic clips</span><span><strong>{formatCount(frames)}</strong> simulated frames</span><span><strong>{formatTime(duration)}</strong> simulated duration</span></div></div></section>
-}
-
 export default function RealDashboard() {
   const session = useAnalysisSession(), items = session.localH2OCatalog
   const [query, setQuery] = useState(''), [group, setGroup] = useState('all'), [page, setPage] = useState(1), [opening, setOpening] = useState<string | null>(null)
@@ -55,7 +51,7 @@ export default function RealDashboard() {
   async function open(id: string) { setOpening(id); try { await session.openLocalH2O(id); window.location.hash = `video/${session.baseSequenceId}` } catch (error) { window.alert(error instanceof Error ? error.message : 'Unable to open this H2O bundle.') } finally { setOpening(null) } }
 
   if (session.localLibraryStatus === 'loading') return <><PageHeading title="H2O Dataset Overview" description="Scanning the local converted-data library…" /><section className="panel local-library-empty"><RefreshCw className="spin" size={24} /><div><h2>Reading local H2O bundles</h2><p>Collecting manifests, annotation coverage and sequence statistics.</p></div></section></>
-  if (!items.length) return <><PageHeading title="Dataset Overview" description="No real local dataset is active; synthetic values are shown only as a UI fallback." action={<button className="button" onClick={() => void session.refreshLocalLibrary()}><RefreshCw size={16} /> Scan again</button>} /><Fallback /></>
+  if (!items.length) return <MissingH2O onRefresh={() => void session.refreshLocalLibrary()} />
 
   const metrics = [{ icon: Film, label: 'H2O sequences', value: String(items.length), detail: 'Converted local video bundles', color: 'blue' }, { icon: Layers3, label: 'Actual frames', value: formatCount(totalFrames), detail: 'Read from bundle manifests', color: 'cyan' }, { icon: Clock3, label: 'Total duration', value: formatTime(totalDuration), detail: 'Combined playable runtime', color: 'violet' }, { icon: Activity, label: 'Action classes', value: String(actionCount), detail: `${groups.length} capture groups · real labels`, color: 'green' }]
   return <><PageHeading title="Local H2O Dataset" description="Real statistics and annotations from converted H2O bundles on this computer. Data is not uploaded to GitHub." action={<button className="button export-button" onClick={() => downloadSummary(items)}><Download size={16} /> Export summary</button>} />

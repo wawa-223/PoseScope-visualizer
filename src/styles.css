@@ -103,6 +103,8 @@ svg { flex: none; }
   display: inline-flex; align-items: center; gap: 7px; color: #79e4e9; border: 1px solid #27515b;
   background: #112b35; border-radius: 6px; padding: 5px 8px; font-size: .75rem; font-weight: 750; letter-spacing: .055em; white-space: nowrap;
 }
+.no-data-badge { color: #ffca78; border-color: #6b5228; background: #2b2417; }
+.pending-data-badge { color: #9dc7ff; border-color: #36547d; background: #16263c; }
 .main-content { max-width: 1580px; margin: auto; padding: 30px 32px 44px; }
 .page-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin: 0 0 25px; }
 .page-heading h1 { font-size: clamp(1.85rem, 3vw, 2.185rem); font-weight: 715; letter-spacing: -.035em; line-height: 1.16; }
@@ -486,6 +488,30 @@ button.track-segment:hover { background: color-mix(in srgb, var(--track-color) 4
 .fallback-metrics { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 15px; }
 .fallback-metrics span { padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); font-size: .75rem; }
 .fallback-metrics strong { color: var(--text); margin-right: 4px; }
+.dataset-setup { overflow: hidden; }
+.dataset-setup-intro { display: flex; gap: 15px; align-items: flex-start; padding: 22px 24px; border-bottom: 1px solid var(--soft-border); background: linear-gradient(115deg, rgba(42, 134, 211, .11), rgba(45, 210, 190, .04)); }
+.dataset-setup-intro > span { width: 45px; height: 45px; flex: 0 0 45px; display: grid; place-items: center; border: 1px solid rgba(72, 188, 219, .28); border-radius: 10px; color: var(--cyan); background: rgba(33, 152, 181, .1); }
+.dataset-setup-intro h2 { margin: 0 0 7px; font-size: 1.08rem; }
+.dataset-setup-intro p { max-width: 860px; margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.65; }
+.setup-steps { display: grid; gap: 1px; background: var(--soft-border); }
+.setup-steps article { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 15px; padding: 22px 24px; background: var(--panel); }
+.setup-step-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 9px; color: #79b5ff; background: rgba(58, 120, 220, .12); }
+.setup-steps small { color: var(--cyan); font-size: .72rem; font-weight: 750; letter-spacing: .06em; }
+.setup-steps h3 { margin: 3px 0 7px; font-size: .96rem; }
+.setup-steps p { margin: 0; color: var(--muted); font-size: .84rem; line-height: 1.65; }
+.setup-steps code { color: #9bcaff; font-family: var(--mono); }
+.setup-steps pre { max-width: 900px; margin: 12px 0 0; padding: 13px 15px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: #0a101b; color: #b9d5ff; font-size: .78rem; line-height: 1.65; }
+.setup-links { display: flex; gap: 9px; flex-wrap: wrap; margin-top: 14px; }
+.setup-links a { text-decoration: none; }
+.primary-setup-link { color: #07151c; border-color: #52d2cf; background: #59d5d0; }
+.primary-setup-link:hover { background: #75e2dd; }
+.dataset-license { display: flex; gap: 12px; align-items: flex-start; padding: 15px 24px; color: var(--muted); background: rgba(235, 173, 67, .065); font-size: .77rem; line-height: 1.55; }
+.dataset-license strong { flex: 0 0 auto; color: #efc274; }
+.sequence-required { display: flex; gap: 15px; align-items: flex-start; padding: 23px; }
+.sequence-required > svg { color: var(--cyan); flex: 0 0 auto; }
+.sequence-required h2 { margin: 0 0 7px; font-size: 1rem; }
+.sequence-required p { margin: 0 0 15px; color: var(--muted); line-height: 1.6; }
+.sequence-required a { width: fit-content; text-decoration: none; }
 .sequence-button { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
 .sequence-button:disabled { opacity: .65; cursor: wait; }
 .real-thumbnail { background: rgba(37, 174, 162, .13); color: #5ce0cf; }
@@ -499,4 +525,8 @@ button.track-segment:hover { background: color-mix(in srgb, var(--track-color) 4
   .coverage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 12px; }
   .active-session-card { align-items: flex-start; flex-wrap: wrap; }
   .active-session-card a { margin-left: 0; width: 100%; }
+  .dataset-setup-intro, .setup-steps article { padding: 17px 14px; }
+  .setup-steps article { grid-template-columns: 34px minmax(0, 1fr); gap: 10px; }
+  .setup-step-icon { width: 34px; height: 34px; }
+  .dataset-license { flex-direction: column; gap: 4px; padding: 13px 14px; }
 }
