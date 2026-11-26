@@ -1,8 +1,8 @@
 # H2O data adapter
 
 This offline adapter converts one extracted H2O `cam4` sequence into a versioned
-bundle that the EGO-Smith Visual Analytics frontend can load later. It does not
-run or modify EgoSmith, and it does not generate missing annotations.
+bundle that the PoseScope frontend can load later. It does not run or modify
+the external EgoSmith repository, and it does not generate missing annotations.
 
 ## Input
 

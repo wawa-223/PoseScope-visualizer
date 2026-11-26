@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Convert one H2O cam4 sequence into the EGO-Smith web data bundle.
+"""Convert one H2O cam4 sequence into the PoseScope web data bundle.
 
-This is an offline format adapter. It does not run EgoSmith and it never invents
+This is an offline format adapter. It does not run the external EgoSmith project and it never invents
 annotations that are absent from the source sequence.
 """
 
@@ -398,7 +398,7 @@ def convert(args: argparse.Namespace) -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Convert one H2O cam4 sequence to an EGO-Smith web bundle")
+    parser = argparse.ArgumentParser(description="Convert one H2O cam4 sequence to a PoseScope web bundle")
     parser.add_argument("--source", type=Path, required=True, help="Path to one H2O cam4 directory")
     parser.add_argument("--output", type=Path, required=True, help="Output bundle directory")
     parser.add_argument("--sequence-id", help="Stable sequence identifier written to manifest.json")

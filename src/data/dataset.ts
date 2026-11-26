@@ -38,7 +38,7 @@ const scenes: { name: string; category: Category; actions: string[] }[] = [
 
 export const categories: Category[] = ['Assembly', 'Kitchen', 'Handling']
 export const categoryColors: Record<Category, string> = { Assembly: '#578bff', Kitchen: '#30d4df', Handling: '#a387fa' }
-export const dataset = { name: 'EGO-Smith Visual Analytics', version: '0.3.0', source: 'hybrid' as const }
+export const dataset = { name: 'PoseScope', version: '0.5.0', source: 'hybrid' as const }
 const durations = [28, 32, 19, 25, 39, 23, 35, 21, 45, 29, 34, 26]
 const sceneIDs = [0, 1, 2, 3, 4, 5, 1, 0, 4, 2, 5, 3]
 const captureDays = [18, 18, 17, 17, 17, 16, 16, 15, 14, 14, 13, 12]

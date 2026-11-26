@@ -1,6 +1,8 @@
-# EGO-Smith Visual Analytics
+# PoseScope
 
-React、TypeScript 和 Vite 构建的科研视频分析前端原型。v0.3 支持在浏览器中打开真实 H2O 转换数据包，并在视频、三维视图和数据检查器之间同步当前时间、帧号和标注。
+**Egocentric Motion Analytics**
+
+React、TypeScript 和 Vite 构建的第一视角视频与三维运动分析平台。支持在浏览器中打开真实 H2O 转换数据包，并在视频、三维视图和数据检查器之间同步当前时间、帧号和标注。
 
 仓库不分发 H2O 原始数据。未检测到 `local-data/h2o` 时，界面会显示官方下载与转换引导，不会再用旧合成 Demo 代替真实数据。H2O 数据可从 [ETH Zurich Research Collection](https://www.research-collection.ethz.ch/entities/researchdata/e629726a-b4df-4e4e-8474-9eb44eef98e2) 获取；使用前请阅读官方许可。
 

@@ -15,7 +15,7 @@ function exportDataset() {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = 'egosmith-demo-dataset.json'
+  link.download = 'posescope-demo-dataset.json'
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

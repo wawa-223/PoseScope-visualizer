@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Aperture, Box, Database, FileSearch, Film, FlaskConical, LayoutDashboard, Moon, Sun } from 'lucide-react'
+import { Box, Database, FileSearch, Film, FlaskConical, LayoutDashboard, Moon, Sun } from 'lucide-react'
 import Dashboard from './pages/RealDashboard'
 import { DemoBadge, PageHeading } from './components/UI'
 import { dataset, sequences } from './data/dataset'
@@ -27,7 +27,7 @@ export default function App() {
   const [location, setLocation] = useState(readLocation)
   const session = useAnalysisSession()
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
-    localStorage.getItem('egosmith-theme') === 'light' ? 'light' : 'dark')
+    (localStorage.getItem('posescope-theme') ?? localStorage.getItem('egosmith-theme')) === 'light' ? 'light' : 'dark')
   useEffect(() => {
     const update = () => setLocation(readLocation())
     window.addEventListener('hashchange', update)
@@ -41,7 +41,7 @@ export default function App() {
   }, [location.sequenceId, session.baseSequenceId])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    localStorage.setItem('egosmith-theme', theme)
+    localStorage.setItem('posescope-theme', theme)
   }, [theme])
 
   const { page } = location
@@ -52,9 +52,8 @@ export default function App() {
   const makeLink = (target: Page) => target === 'dashboard' ? '#dashboard' : '#' + target + '/' + session.baseSequenceId
   return <div className="app-shell">
     <aside className="sidebar">
-      <a className="brand" href="#dashboard" aria-label="EGO-Smith Dashboard">
-        <span className="brand-mark"><Aperture size={25} strokeWidth={1.85} /></span>
-        <span><strong>EGO-Smith</strong><small>Visual Analytics</small></span>
+      <a className="brand" href="#dashboard" aria-label="PoseScope Dashboard">
+        <span><strong>PoseScope</strong><small>Egocentric Motion Analytics</small></span>
       </a>
       <div className="nav-caption">WORKSPACE</div>
       <nav aria-label="Workspace">
@@ -66,7 +65,7 @@ export default function App() {
         <div className={'dataset-card' + (session.sequence.source === 'h2o-bundle' ? ' real-dataset-card' : '')}><span className="dataset-icon"><FlaskConical size={17} /></span>
           <span><strong>{dataMissing ? 'No dataset' : session.sequence.source === 'h2o-bundle' ? 'H2O workspace' : 'H2O library'}</strong><small>{dataMissing ? 'Install H2O to continue' : session.sequence.source === 'h2o-bundle' ? 'Real converted annotations' : dataLoading ? 'Scanning local data' : 'Select a real sequence'}</small></span>
         </div>
-        <span className="version">EGO-Smith Visual Analytics <span>v{dataset.version}</span></span>
+        <span className="version">PoseScope <span>v{dataset.version}</span></span>
       </div>
     </aside>
     <div className="main-shell">
