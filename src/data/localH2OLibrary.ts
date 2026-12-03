@@ -1,5 +1,8 @@
 export interface LocalH2OCatalogItem {
   id: string
+  dataset: string
+  datasetKey: string
+  baseUrl: string
   group: string
   take: string
   fps: number
@@ -10,8 +13,8 @@ export interface LocalH2OCatalogItem {
 }
 
 export async function fetchLocalH2OCatalog() {
-  const response = await fetch('/__h2o/catalog.json', { cache: 'no-store' })
-  if (!response.ok) throw new Error(`Local H2O catalog returned ${response.status}.`)
+  const response = await fetch('/__datasets/catalog.json', { cache: 'no-store' })
+  if (!response.ok) throw new Error(`Local dataset catalog returned ${response.status}.`)
   const catalog = await response.json() as LocalH2OCatalogItem[]
   return catalog.sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
 }

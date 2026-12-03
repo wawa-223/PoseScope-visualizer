@@ -1,6 +1,6 @@
 export type Category = 'Assembly' | 'Kitchen' | 'Handling'
 export type Point3 = [number, number, number]
-export type SequenceSource = 'synthetic-demo' | 'local-video' | 'h2o-bundle'
+export type SequenceSource = 'synthetic-demo' | 'local-video' | 'dataset-bundle'
 
 export interface ActionSegment {
   label: string

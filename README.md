@@ -2,7 +2,7 @@
 
 **Egocentric Motion Analytics**
 
-React、TypeScript 和 Vite 构建的第一视角视频与三维运动分析平台。支持在浏览器中打开真实 H2O 转换数据包，并在视频、三维视图和数据检查器之间同步当前时间、帧号和标注。
+React、TypeScript 和 Vite 构建的第一视角视频与三维运动分析平台。支持在浏览器中打开真实 H2O、OpenAoE-2000h 与 EgoDex 转换数据包，并在视频、三维视图和数据检查器之间同步当前时间、帧号和标注。
 
 仓库不分发 H2O 原始数据。未检测到 `local-data/h2o` 时，界面会显示官方下载与转换引导，不会再用旧合成 Demo 代替真实数据。H2O 数据可从 [ETH Zurich Research Collection](https://www.research-collection.ethz.ch/entities/researchdata/e629726a-b4df-4e4e-8474-9eb44eef98e2) 获取；使用前请阅读官方许可。
 
@@ -63,6 +63,16 @@ npm run preview # 预览已构建版本
 
 H2O 模式会显示 **REAL H2O DATA**。真实图层包括手部关键点、MANO 代理网格、相机姿态、物体姿态和动作时间轴；三维页显示从 H2O 坐标数据计算的手部、相机和物体运动，不会用程序化轨迹冒充真实结果。
 
+## 转换 OpenAoE 样本
+
+`tools/adapters/open_aoe/` 提供 OpenAoE-2000h 离线适配器。它读取单个样本中的原视频、动作标注、MANO 参数和相机轨迹，输出与平台统一的数据包；详细命令见该目录的 `README.md`。输出建议放在 `local-data/open-aoe/<sample-id>/`，该目录不会进入 Git。
+
+OpenAoE 数据包会明确区分“已有 MANO 参数”和“已生成 MANO 网格”：当前适配器不运行 MANO 模型，也不伪造三维关节点，因此清单中为 `manoParameters: true`、`manoMesh: false`、`handKeypoints3D: false`。动作区间、动作框、手别、文字描述和置信度均保留自原始标注。Dashboard 会自动发现 H2O、OpenAoE 和以后新增的数据集；分析页面保留统一的功能清单，不支持的项目会变灰且无法点击。
+
+## 转换 EgoDex test set
+
+`tools/adapters/egodex/` 读取 EgoDex 中成对的 `.hdf5` 与 `.mp4`，保留 ARKit 世界坐标下的相机、手部和上半身关节位姿、逐关节置信度、相机内参及整段语言任务描述。它不会生成源数据没有提供的 MANO 网格、物体姿态或动作框。单段及批量转换命令见该目录的 `README.md`，输出建议放在 `local-data/egodex/`。
+
 右上角按钮可在蓝灰深色和浅色主题之间切换，选择会保存在当前浏览器中。
 
 <details>
@@ -82,6 +92,7 @@ H2O 模式会显示 **REAL H2O DATA**。真实图层包括手部关键点、MANO
 - `src/data/arrayFiles.ts` 负责文件解码。示例与本地文件通过 `InspectableFile` 提供字节，未来可以沿用该接口读取数据集文件。
 - `src/data/h2oBundle.ts` 读取浏览器选择的 H2O 统一数据包，校验 manifest、解压 NPZ 并创建真实数据会话。
 - `tools/adapters/h2o/` 包含离线 H2O 转换、帧对齐校验、合成测试和格式说明。
+- `tools/adapters/open_aoe/` 转换 OpenAoE 视频、动作标注、MANO 参数和相机轨迹，并明确记录各项可视化能力。
 
 ## 版本
 

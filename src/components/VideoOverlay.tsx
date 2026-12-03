@@ -8,6 +8,7 @@ export const overlayLayers = [
   { id: 'camera', label: 'Camera pose', detail: 'Simulated orientation axes', color: '#a98afb' },
   { id: 'object', label: 'Object pose', detail: '3D object landmarks', color: '#69d59b' },
   { id: 'action', label: 'Action labels', detail: 'Scripted activity segments', color: '#f1b970' },
+  { id: 'actionBox', label: 'Action region (segment)', detail: 'Coarse source annotation; not frame-by-frame tracking', color: '#ff8f70' },
 ] as const
 export type OverlayId = (typeof overlayLayers)[number]['id']
 export type OverlayState = Record<OverlayId, boolean>
@@ -17,6 +18,7 @@ export const layerCoverage = {
   mesh: [[0, .38], [.42, .81], [.84, .97]],
   camera: [[0, 1]],
   object: [[0, 1]],
+  actionBox: [[0, 1]],
 }
 
 const placements = [
@@ -28,8 +30,9 @@ const placements = [
   [[134, 286, 36], [507, 280, -43]],
 ]
 
-function RealH2OOverlay({ bundle, sequence, seconds, layers }: {
+function RealH2OOverlay({ bundle, sequence, seconds, layers, actionBox }: {
   bundle: H2OBundle; sequence: Sequence; seconds: number; layers: OverlayState
+  actionBox?: number[]
 }) {
   const keypoints = bundle.arrays.hands.keypoints3d
   const valid = bundle.arrays.hands.valid
@@ -46,6 +49,10 @@ function RealH2OOverlay({ bundle, sequence, seconds, layers }: {
   const project = (x: number, y: number, z: number) => z > 0 && [x, y, z].every(Number.isFinite)
     ? [(intrinsics.fx * x / z + intrinsics.cx) * scaleX, (intrinsics.fy * y / z + intrinsics.cy) * scaleY] as const : null
   return <svg className="video-overlay" viewBox={`0 0 ${sequence.width} ${sequence.height}`} aria-hidden="true">
+    {layers.actionBox && actionBox?.length === 4 && <g className="action-bbox">
+      <rect x={actionBox[0]} y={actionBox[1]} width={actionBox[2] - actionBox[0]} height={actionBox[3] - actionBox[1]} rx="5" />
+      <text x={actionBox[0] + 8} y={Math.max(18, actionBox[1] - 8)}>ACTION REGION</text>
+    </g>}
     {(layers.keypoints || layers.mesh) && keypoints && (['left', 'right'] as const).map((side, hand) => {
       if (valid && !arrayNumber(valid, frame * 2 + hand)) return null
       const points = Array.from({ length: 21 }, (_, joint) => {
@@ -85,7 +92,8 @@ export default function VideoOverlay({ sequence, seconds, layers, action, h2oBun
   sequence: Sequence; seconds: number; layers: OverlayState; action: string; h2oBundle?: H2OBundle | null
 }) {
   if (h2oBundle) return <>
-    <RealH2OOverlay bundle={h2oBundle} sequence={sequence} seconds={seconds} layers={layers} />
+    <RealH2OOverlay bundle={h2oBundle} sequence={sequence} seconds={seconds} layers={layers}
+      actionBox={h2oBundle.actions.find(item => seconds >= item.startFrame / sequence.fps && seconds <= item.endFrame / sequence.fps)?.bbox} />
     {layers.action && <span className="video-action"><i />{action}</span>}
   </>
   const seed = sequence.seed

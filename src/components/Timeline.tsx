@@ -6,13 +6,13 @@ import { PanelHeading } from './UI'
 export default function Timeline({ sequence, seconds, layers, onSeek }: {
   sequence: Sequence; seconds: number; layers: OverlayState; onSeek: (seconds: number) => void
 }) {
-  const real = sequence.source === 'h2o-bundle'
+  const real = sequence.source === 'dataset-bundle'
   function scrub(event: PointerEvent<HTMLDivElement>) {
     const bounds = event.currentTarget.getBoundingClientRect()
     onSeek(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)) * sequence.duration)
   }
   return <section className="panel timeline-panel">
-    <PanelHeading title="Annotation Timeline" detail={real ? 'Real H2O frame labels converted into synchronized intervals.' : 'Select a time or an action segment to seek the clip.'} action={<span className="mono timeline-time">{formatTime(seconds)} / {formatTime(sequence.duration)}</span>} />
+    <PanelHeading title="Annotation Timeline" detail={real ? 'Real dataset annotations converted into synchronized intervals.' : 'Select a time or an action segment to seek the clip.'} action={<span className="mono timeline-time">{formatTime(seconds)} / {formatTime(sequence.duration)}</span>} />
     <div className="timeline-scroll">
       <div className="timeline">
         <div className="timeline-caption">TRACK</div>

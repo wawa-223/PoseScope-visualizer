@@ -20,7 +20,7 @@ type Page = (typeof navigation)[number]['id']
 function readLocation() {
   const [path, sequenceId] = window.location.hash.slice(1).split('/')
   const page = navigation.find(item => item.id === path)?.id ?? 'dashboard'
-  return { page, sequenceId: sequences.some(item => item.id === sequenceId) ? sequenceId : sequences[0].id }
+  return { page, sequenceId: sequenceId || sequences[0].id }
 }
 
 export default function App() {
@@ -35,7 +35,7 @@ export default function App() {
   }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [location.page])
   useEffect(() => {
-    if (location.sequenceId !== session.baseSequenceId) {
+    if (sequences.some(item => item.id === location.sequenceId) && location.sequenceId !== session.baseSequenceId) {
       session.selectSequence(location.sequenceId)
     }
   }, [location.sequenceId, session.baseSequenceId])
@@ -49,7 +49,7 @@ export default function App() {
   const dataLoading = session.localLibraryStatus === 'loading'
   const dataMissing = session.localLibraryStatus === 'unavailable' && !session.h2oBundle
   const sequenceRequired = session.localLibraryStatus === 'ready' && !session.h2oBundle && page !== 'dashboard'
-  const makeLink = (target: Page) => target === 'dashboard' ? '#dashboard' : '#' + target + '/' + session.baseSequenceId
+  const makeLink = (target: Page) => target === 'dashboard' ? '#dashboard' : '#' + target + '/' + (session.sequence.source === 'dataset-bundle' ? session.sequence.id : session.baseSequenceId)
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#dashboard" aria-label="PoseScope Dashboard">
@@ -62,8 +62,8 @@ export default function App() {
         </a>)}
       </nav>
       <div className="sidebar-footer">
-        <div className={'dataset-card' + (session.sequence.source === 'h2o-bundle' ? ' real-dataset-card' : '')}><span className="dataset-icon"><FlaskConical size={17} /></span>
-          <span><strong>{dataMissing ? 'No dataset' : session.sequence.source === 'h2o-bundle' ? 'H2O workspace' : 'H2O library'}</strong><small>{dataMissing ? 'Install H2O to continue' : session.sequence.source === 'h2o-bundle' ? 'Real converted annotations' : dataLoading ? 'Scanning local data' : 'Select a real sequence'}</small></span>
+        <div className={'dataset-card' + (session.sequence.source === 'dataset-bundle' ? ' real-dataset-card' : '')}><span className="dataset-icon"><FlaskConical size={17} /></span>
+          <span><strong>{dataMissing ? 'No dataset' : session.sequence.source === 'dataset-bundle' ? (session.h2oBundle?.manifest.source?.dataset ?? 'Dataset workspace') : 'Dataset library'}</strong><small>{dataMissing ? 'Install a dataset to continue' : session.sequence.source === 'dataset-bundle' ? 'Real converted annotations' : dataLoading ? 'Scanning local data' : 'Select a real sequence'}</small></span>
         </div>
         <span className="version">PoseScope <span>v{dataset.version}</span></span>
       </div>
@@ -76,14 +76,14 @@ export default function App() {
             title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => setTheme(currentTheme => currentTheme === 'dark' ? 'light' : 'dark')}>
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-          {dataMissing ? <span className="demo-badge no-data-badge"><Database size={13} />NO DATA INSTALLED</span> : dataLoading ? <span className="demo-badge pending-data-badge"><Database size={13} />SCANNING H2O DATA</span> : sequenceRequired || (page === 'dashboard' && !session.h2oBundle) ? <span className="demo-badge pending-data-badge"><Database size={13} />SELECT H2O SEQUENCE</span> : <DemoBadge local={session.sequence.source === 'local-video'} real={session.sequence.source === 'h2o-bundle'} />}
+          {dataMissing ? <span className="demo-badge no-data-badge"><Database size={13} />NO DATA INSTALLED</span> : dataLoading ? <span className="demo-badge pending-data-badge"><Database size={13} />SCANNING DATASETS</span> : sequenceRequired || (page === 'dashboard' && !session.h2oBundle) ? <span className="demo-badge pending-data-badge"><Database size={13} />SELECT A SEQUENCE</span> : <DemoBadge local={session.sequence.source === 'local-video'} real={session.sequence.source === 'dataset-bundle'} />}
         </div>
       </header>
       <main className="main-content" id="main">
         <Suspense fallback={<div className="panel loading" role="status">Loading workspace…</div>}>
           {dataLoading && page !== 'dashboard' ? <div className="panel loading" role="status">Scanning local H2O library…</div> : dataMissing ? <MissingH2O onRefresh={() => void session.refreshLocalLibrary()} /> : sequenceRequired ? <>
-            <PageHeading title="请选择 H2O 序列" description="分析页面只展示真实 H2O 数据，不再加载旧的合成 Demo。" />
-            <section className="panel sequence-required"><Database size={25} /><div><h2>尚未选择分析序列</h2><p>返回主页，从 Local H2O sequences 列表中打开一个转换完成的序列。</p><a className="button primary-setup-link" href="#dashboard">返回数据主页</a></div></section>
+            <PageHeading title="请选择分析序列" description="从本地数据集库中选择 H2O、OpenAoE 或未来接入的数据。" />
+            <section className="panel sequence-required"><Database size={25} /><div><h2>尚未选择分析序列</h2><p>返回主页，从 Available sequences 列表中打开一个转换完成的序列。</p><a className="button primary-setup-link" href="#dashboard">返回数据主页</a></div></section>
           </> : <>
             {page === 'dashboard' && <Dashboard />}
             {page === 'video' && <VideoAnalysis />}

@@ -70,23 +70,31 @@ export default function H2OScene({ bundle, frame, layers, reset }: {
     scene.add(light)
 
     const frames = bundle.sequence.frames
+    const isOpenAoE = bundle.manifest.source?.dataset === 'OpenAoE-2000h'
     const stride = Math.max(1, Math.floor(frames / 240))
-    const samples = Array.from({ length: Math.ceil(frames / stride) }, (_, index) => Math.min(frames - 1, index * stride))
+    const initialFrame = Math.min(frames - 1, Math.max(0, state.current.frame))
+    const initialStart = isOpenAoE ? Math.max(0, initialFrame - Math.round(bundle.sequence.fps * 3)) : 0
+    const initialEnd = isOpenAoE ? initialFrame : frames - 1
+    const initialStride = isOpenAoE ? 3 : stride
+    const samples = Array.from({ length: Math.floor((initialEnd - initialStart) / initialStride) + 1 }, (_, index) => initialStart + index * initialStride)
+    const handValid = bundle.arrays.hands.valid
+    const validSamples = (hand: number) => samples.filter(sample => !handValid || arrayNumber(handValid, sample * 2 + hand) !== 0)
     const paths = {
       camera: samples.map(sample => new THREE.Vector3(...h2oCameraPosition(bundle, sample))),
-      left: samples.map(sample => new THREE.Vector3(...h2oWorldHandPoint(bundle, sample, 0, 0))),
-      right: samples.map(sample => new THREE.Vector3(...h2oWorldHandPoint(bundle, sample, 1, 0))),
+      left: validSamples(0).map(sample => new THREE.Vector3(...h2oWorldHandPoint(bundle, sample, 0, 0))),
+      right: validSamples(1).map(sample => new THREE.Vector3(...h2oWorldHandPoint(bundle, sample, 1, 0))),
     }
-    const bounds = new THREE.Box3().setFromPoints([...paths.camera, ...paths.left, ...paths.right])
+    const boundPoints = [...paths.left, ...paths.right, ...(bundle.manifest.capabilities.cameraPose ? paths.camera : [])]
+    const bounds = new THREE.Box3().setFromPoints(boundPoints.length ? boundPoints : [new THREE.Vector3()])
     const center = bounds.getCenter(new THREE.Vector3())
-    const size = Math.max(.35, bounds.getSize(new THREE.Vector3()).length())
+    const size = isOpenAoE ? .65 : Math.max(.35, bounds.getSize(new THREE.Vector3()).length())
     camera.position.copy(center).add(new THREE.Vector3(size * 1.3, size * .9, size * 1.5))
     controls.target.copy(center)
     controls.update()
     controls.saveState()
 
     const grid = new THREE.GridHelper(size * 3, 24, '#44617f', '#263951')
-    grid.position.set(center.x, bounds.min.y - .04, center.z)
+    grid.position.set(center.x, isOpenAoE ? center.y - .35 : bounds.min.y - .04, center.z)
     scene.add(grid)
     const axes = new THREE.AxesHelper(size * .22)
     axes.position.copy(center)
@@ -129,16 +137,43 @@ export default function H2OScene({ bundle, frame, layers, reset }: {
     })
     observer.observe(element)
     let lastReset = state.current.reset
+    let lastFrame = -1
+    const trailPoint = new THREE.Vector3()
+    const followCenter = center.clone()
     renderer.setAnimationLoop(() => {
       const view = state.current
       if (view.reset !== lastReset) { controls.reset(); lastReset = view.reset }
       const current = Math.min(frames - 1, Math.max(0, view.frame))
+      if (isOpenAoE && current !== lastFrame) {
+        const start = Math.max(0, current - Math.round(bundle.sequence.fps * 3))
+        const trailFrames = Array.from({ length: Math.floor((current - start) / 3) + 1 }, (_, index) => start + index * 3)
+        const valid = bundle.arrays.hands.mano_valid
+        const handTrail = (hand: number) => trailFrames.filter(sample => !valid || arrayNumber(valid, sample * 2 + hand) !== 0)
+          .map(sample => new THREE.Vector3(...h2oWorldHandPoint(bundle, sample, hand, 0)))
+        pathLines.camera.geometry.setFromPoints(trailFrames.map(sample => new THREE.Vector3(...h2oCameraPosition(bundle, sample))))
+        pathLines.left.geometry.setFromPoints(handTrail(0))
+        pathLines.right.geometry.setFromPoints(handTrail(1))
+        const centers = [0, 1].filter(hand => !valid || arrayNumber(valid, current * 2 + hand) !== 0)
+          .map(hand => trailPoint.clone().set(...h2oWorldHandPoint(bundle, current, hand, 0)))
+        if (centers.length) {
+          followCenter.set(0, 0, 0)
+          centers.forEach(point => followCenter.add(point))
+          followCenter.multiplyScalar(1 / centers.length)
+          const delta = followCenter.clone().sub(controls.target)
+          camera.position.add(delta)
+          controls.target.copy(followCenter)
+          grid.position.set(followCenter.x, followCenter.y - .35, followCenter.z)
+          axes.position.copy(followCenter)
+        }
+        lastFrame = current
+      }
       leftPoints.forEach((point, joint) => point.set(...h2oWorldHandPoint(bundle, current, 0, joint)))
       rightPoints.forEach((point, joint) => point.set(...h2oWorldHandPoint(bundle, current, 1, joint)))
       left.update(leftPoints)
       right.update(rightPoints)
-      left.group.visible = view.layers.models
-      right.group.visible = view.layers.models
+      const hasKeypoints = !!bundle.arrays.hands.keypoints3d || !!bundle.arrays.hands.keypoints_world
+      left.group.visible = view.layers.models && hasKeypoints && (!handValid || arrayNumber(handValid, current * 2) !== 0)
+      right.group.visible = view.layers.models && hasKeypoints && (!handValid || arrayNumber(handValid, current * 2 + 1) !== 0)
       pathLines.left.visible = view.layers.left
       pathLines.right.visible = view.layers.right
       pathLines.camera.visible = view.layers.camera
@@ -155,7 +190,7 @@ export default function H2OScene({ bundle, frame, layers, reset }: {
         objectAxes.matrix.copy(objectWorld)
         objectMarker.matrix.copy(objectWorld)
       }
-      objectAxes.visible = objectMarker.visible = view.layers.object
+      objectAxes.visible = objectMarker.visible = view.layers.object && !!bundle.arrays.objects.object_to_camera
       controls.update()
       renderer.render(scene, camera)
     })
@@ -174,9 +209,10 @@ export default function H2OScene({ bundle, frame, layers, reset }: {
       element.removeChild(renderer.domElement)
     }
   }, [bundle])
-  return <div className="motion-viewport" ref={container} role="img" aria-label="Interactive real H2O 3D hand, camera and object trajectories">
+  const datasetName = bundle.manifest.source?.dataset ?? 'dataset'
+  return <div className="motion-viewport" ref={container} role="img" aria-label={`Interactive real ${datasetName} 3D trajectories`}>
     {error && <div className="scene-error">WebGL is unavailable.</div>}
-    <span className="video-watermark real-chip">REAL H2O 3D</span>
+    <span className="video-watermark real-chip">REAL {datasetName.toUpperCase()} 3D</span>
     <span className="scene-instructions">Drag to orbit · Scroll to zoom · Axes: XYZ</span>
   </div>
 }

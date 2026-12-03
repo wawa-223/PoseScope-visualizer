@@ -28,7 +28,7 @@ export default function H2OMotionChart({ bundle, frame, onSeek }: {
     onSeek(Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)))
   }
   return <>
-    <div className="motion-legend"><span><i style={{ background: motionColors.camera }} />Camera</span><span><i style={{ background: motionColors.left }} />Left wrist</span><span><i style={{ background: motionColors.right }} />Right wrist</span><span>Speed · source units/s</span></div>
+    <div className="motion-legend"><span><i style={{ background: motionColors.camera }} />Camera</span><span><i style={{ background: motionColors.left }} />Left hand root</span><span><i style={{ background: motionColors.right }} />Right hand root</span><span>Speed · metres/s</span></div>
     <svg className="motion-chart" viewBox="0 0 900 210" onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); seek(event) }}
       onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) seek(event) }}>
       {[0, 1, 2, 3, 4].map(index => <line key={index} x1="0" x2="900" y1={10 + index * 47} y2={10 + index * 47} stroke="#2b3a52" />)}

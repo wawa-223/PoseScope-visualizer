@@ -7,3 +7,5 @@ __pycache__/
 h2o-data/
 h2o-converted/
 subject*_ego*/
+OpenAoE-samples/
+open-aoe-data/

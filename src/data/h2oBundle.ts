@@ -13,6 +13,7 @@ interface H2OManifest {
   videoEncoding?: { encodedWidth?: number; encodedHeight?: number; sourceWidth?: number; sourceHeight?: number }
   capabilities: Record<string, boolean>
   files: Record<string, string | null>
+  source?: { dataset?: string; sampleId?: string }
 }
 
 interface H2OAction {
@@ -22,6 +23,11 @@ interface H2OAction {
   label: string
   verb?: string
   object?: string | null
+  scene?: string
+  hand?: string
+  description?: string
+  bbox?: number[]
+  confidence?: number
 }
 
 export interface H2OBundle {
@@ -33,9 +39,15 @@ export interface H2OBundle {
     camera: Record<string, NumericArray>
     objects: Record<string, NumericArray>
     frameLabels: Record<string, NumericArray>
+    body: Record<string, NumericArray>
   }
   inspectorFiles: InspectableFile[]
   videoUrl: string
+  mediaUrls: {
+    undistortedVideo?: string
+    handsVisualization?: string
+    trajectoryOverview?: string
+  }
 }
 
 const decoder = new TextDecoder()
@@ -48,7 +60,16 @@ function archiveArrays(bytes: Uint8Array) {
   const members = unzipSync(bytes)
   const arrays: Record<string, NumericArray> = {}
   for (const [name, data] of Object.entries(members)) {
-    if (name.toLowerCase().endsWith('.npy')) arrays[basename(name).replace(/\.npy$/, '')] = readNPY(data)
+    if (!name.toLowerCase().endsWith('.npy')) continue
+    try {
+      arrays[basename(name).replace(/\.npy$/, '')] = readNPY(data)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      // Dataset archives may include string metadata beside numeric tensors.
+      // Those members are not used for rendering and must not block the bundle.
+      if (message === 'Only numeric and boolean NPY arrays with standard headers are supported.' || message.startsWith('Unsupported NPY dtype:')) continue
+      throw error
+    }
   }
   return arrays
 }
@@ -63,10 +84,10 @@ function requireFile(files: Map<string, File>, name: string) {
   return file
 }
 
-function buildBundle(manifest: H2OManifest, actions: H2OAction[], arrays: H2OBundle['arrays'], inspectorFiles: InspectableFile[], videoUrl: string): H2OBundle {
+function buildBundle(manifest: H2OManifest, actions: H2OAction[], arrays: H2OBundle['arrays'], inspectorFiles: InspectableFile[], videoUrl: string, mediaUrls: H2OBundle['mediaUrls'] = {}): H2OBundle {
   const { hands } = arrays
-  if (manifest.capabilities.handKeypoints3D && !hands.keypoints3d) {
-    throw new Error('manifest 声明包含手部关键点，但 hands.npz 中没有 keypoints3d。')
+  if (manifest.capabilities.handKeypoints3D && !hands.keypoints3d && !hands.keypoints_world) {
+    throw new Error('manifest 声明包含三维手部关键点，但 hands.npz 中没有 keypoints3d 或 keypoints_world。')
   }
   const timelineActions: ActionSegment[] = actions.map(action => ({
     label: action.label,
@@ -80,9 +101,9 @@ function buildBundle(manifest: H2OManifest, actions: H2OAction[], arrays: H2OBun
     duration: manifest.durationSeconds, fps: manifest.fps, frames: manifest.frameCount,
     width, height, scene: 0, seed: 0, preview: '', video: videoUrl,
     actions: [...new Set(actions.filter(action => action.actionId !== 0).map(action => action.label))],
-    timelineActions, source: 'h2o-bundle',
+    timelineActions, source: 'dataset-bundle',
   }
-  return { manifest, sequence, actions, arrays, inspectorFiles, videoUrl }
+  return { manifest, sequence, actions, arrays, inspectorFiles, videoUrl, mediaUrls }
 }
 
 export async function loadH2OBundle(list: FileList): Promise<H2OBundle> {
@@ -91,7 +112,7 @@ export async function loadH2OBundle(list: FileList): Promise<H2OBundle> {
   const manifestFile = requireFile(files, 'manifest.json')
   const manifest = JSON.parse(decoder.decode(await fileBytes(manifestFile))) as H2OManifest
   if (!manifest.sequenceId || !manifest.frameCount || !manifest.fps || manifest.isSyntheticDemo) {
-    throw new Error('manifest.json 不是有效的真实 H2O 转换数据包。')
+    throw new Error('manifest.json 不是有效的真实转换数据包。')
   }
   const videoFile = requireFile(files, manifest.files.video || 'video.mp4')
   const actionsFile = requireFile(files, manifest.files.actions || 'actions.json')
@@ -102,19 +123,29 @@ export async function loadH2OBundle(list: FileList): Promise<H2OBundle> {
     const file = files.get(name.toLowerCase())
     return file ? archiveArrays(await fileBytes(file)) : {}
   }
-  const [hands, camera, objects, frameLabels] = await Promise.all([
-    readArchive('hands'), readArchive('camera'), readArchive('objects'), readArchive('frameLabels'),
+  const [hands, camera, objects, frameLabels, body] = await Promise.all([
+    readArchive('hands'), readArchive('camera'), readArchive('objects'), readArchive('frameLabels'), readArchive('body'),
   ])
   const videoUrl = URL.createObjectURL(videoFile)
+  const objectUrl = (key: string) => {
+    const name = manifest.files[key]
+    const file = name ? files.get(name.toLowerCase()) : undefined
+    return file ? URL.createObjectURL(file) : undefined
+  }
+  const mediaUrls = {
+    undistortedVideo: objectUrl('undistortedVideo'),
+    handsVisualization: objectUrl('handsVisualization'),
+    trajectoryOverview: objectUrl('trajectoryOverview'),
+  }
   const inspectorFiles: InspectableFile[] = selected
     .filter(file => /\.(json|npy|npz)$/i.test(file.name))
     .map(file => ({
       name: file.name,
       source: 'local' as const,
-      description: `Real H2O bundle file from ${manifest.sequenceId}.`,
+      description: `Real ${manifest.source?.dataset ?? 'dataset'} bundle file from ${manifest.sequenceId}.`,
       load: () => fileBytes(file),
     }))
-  return buildBundle(manifest, actions, { hands, camera, objects, frameLabels }, inspectorFiles, videoUrl)
+  return buildBundle(manifest, actions, { hands, camera, objects, frameLabels, body }, inspectorFiles, videoUrl, mediaUrls)
 }
 
 async function fetchBytes(url: string) {
@@ -135,15 +166,20 @@ export async function loadH2OBundleFromUrl(baseUrl: string): Promise<H2OBundle> 
     const name = manifest.files[key]
     return name ? archiveArrays(await fetchBytes(`${root}/${name}`)) : {}
   }
-  const [hands, camera, objects, frameLabels] = await Promise.all([
-    readArchive('hands'), readArchive('camera'), readArchive('objects'), readArchive('frameLabels'),
+  const [hands, camera, objects, frameLabels, body] = await Promise.all([
+    readArchive('hands'), readArchive('camera'), readArchive('objects'), readArchive('frameLabels'), readArchive('body'),
   ])
   const names = Object.values(manifest.files).filter((name): name is string => typeof name === 'string' && /\.(json|npy|npz)$/i.test(name))
   const inspectorFiles: InspectableFile[] = names.map(name => ({
-    name, source: 'local', description: `Real H2O library file from ${manifest.sequenceId}.`, load: () => fetchBytes(`${root}/${name}`),
+    name, source: 'local', description: `Real ${manifest.source?.dataset ?? 'dataset'} library file from ${manifest.sequenceId}.`, load: () => fetchBytes(`${root}/${name}`),
   }))
   const videoName = manifest.files.video || 'video.mp4'
-  return buildBundle(manifest, actions, { hands, camera, objects, frameLabels }, inspectorFiles, `${root}/${videoName}`)
+  const mediaUrl = (key: string) => manifest.files[key] ? `${root}/${manifest.files[key]}` : undefined
+  return buildBundle(manifest, actions, { hands, camera, objects, frameLabels, body }, inspectorFiles, `${root}/${videoName}`, {
+    undistortedVideo: mediaUrl('undistortedVideo'),
+    handsVisualization: mediaUrl('handsVisualization'),
+    trajectoryOverview: mediaUrl('trajectoryOverview'),
+  })
 }
 
 export function arrayNumber(array: NumericArray, index: number) {
@@ -161,7 +197,17 @@ export function h2oCameraPosition(bundle: H2OBundle, frame: number): Vector3Tupl
 
 export function h2oWorldHandPoint(bundle: H2OBundle, frame: number, hand: number, joint: number): Vector3Tuple {
   const points = bundle.arrays.hands.keypoints3d
+  const worldPoints = bundle.arrays.hands.keypoints_world
   const matrix = bundle.arrays.camera.camera_to_world
+  const manoWorld = bundle.arrays.hands.mano_translation_world
+  if (worldPoints) {
+    const offset = ((frame * 2 + hand) * 21 + joint) * 3
+    return [arrayNumber(worldPoints, offset), arrayNumber(worldPoints, offset + 1), arrayNumber(worldPoints, offset + 2)]
+  }
+  if (!points && manoWorld) {
+    const offset = (frame * 2 + hand) * 3
+    return [arrayNumber(manoWorld, offset), arrayNumber(manoWorld, offset + 1), arrayNumber(manoWorld, offset + 2)]
+  }
   if (!points || !matrix) return [0, 0, 0]
   const pointOffset = ((frame * 2 + hand) * 21 + joint) * 3
   const x = arrayNumber(points, pointOffset)

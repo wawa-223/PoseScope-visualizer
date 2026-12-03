@@ -23,6 +23,7 @@ interface AnalysisSessionValue {
   openLocalVideo: (file: File) => Promise<void>
   openH2OBundle: (files: FileList) => Promise<void>
   openLocalH2O: (id: string) => Promise<void>
+  openLocalDataset: (id: string, datasetKey?: string) => Promise<void>
   refreshLocalLibrary: () => Promise<void>
   clearLocalVideo: () => void
   setFps: (fps: number) => void
@@ -146,15 +147,18 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
     setPlaying(false)
   }
 
-  const openLocalH2O = async (id: string) => {
-    if (!localH2OCatalog.some(item => item.id === id)) throw new Error(`本地H2O库中不存在 ${id}。`)
-    const bundle = await loadH2OBundleFromUrl(`/__h2o/bundles/${encodeURIComponent(id)}`)
+  const openLocalDataset = async (id: string, datasetKey?: string) => {
+    const item = localH2OCatalog.find(candidate => candidate.id === id && (!datasetKey || candidate.datasetKey === datasetKey))
+    if (!item) throw new Error(`本地数据集中不存在 ${id}。`)
+    const bundle = await loadH2OBundleFromUrl(item.baseUrl)
     revokeLocalUrl()
     setH2OBundle(bundle)
     setSequence(bundle.sequence)
     setTime(0)
     setPlaying(false)
   }
+
+  const openLocalH2O = async (id: string) => openLocalDataset(id, 'h2o')
 
   const setFps = (fps: number) => {
     if (!Number.isFinite(fps) || fps < 1 || fps > 240) return
@@ -163,7 +167,7 @@ export function AnalysisSessionProvider({ children }: { children: ReactNode }) {
 
   return <AnalysisSessionContext.Provider value={{
     sequence, baseSequenceId, seconds, playing, h2oBundle, localH2OCatalog, localLibraryStatus,
-    selectSequence, setSeconds, setPlaying, openLocalVideo, openH2OBundle, openLocalH2O,
+    selectSequence, setSeconds, setPlaying, openLocalVideo, openH2OBundle, openLocalH2O, openLocalDataset,
     refreshLocalLibrary, clearLocalVideo, setFps,
   }}>{children}</AnalysisSessionContext.Provider>
 }
